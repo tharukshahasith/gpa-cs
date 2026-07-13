@@ -1,0 +1,2497 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GradeFlow - Smart GPA Tracker</title>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        * { font-family: 'Inter', sans-serif; }
+        :root {
+            --bg-primary: #f8fafc;
+            --bg-secondary: #ffffff;
+            --bg-tertiary: #f1f5f9;
+            --text-primary: #0f172a;
+            --text-secondary: #475569;
+            --text-muted: #94a3b8;
+            --border-color: #e2e8f0;
+            --accent: #6366f1;
+            --accent-light: #818cf8;
+        }
+        .dark {
+            --bg-primary: #0f172a;
+            --bg-secondary: #1e293b;
+            --bg-tertiary: #334155;
+            --text-primary: #f8fafc;
+            --text-secondary: #cbd5e1;
+            --text-muted: #64748b;
+            --border-color: #334155;
+        }
+        body {
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            transition: background 0.3s, color 0.3s;
+        }
+        .card {
+            background: var(--bg-secondary);
+            border: 1px solid var(--border-color);
+        }
+        .input-field {
+            background: var(--bg-tertiary);
+            border: 1px solid var(--border-color);
+            color: var(--text-primary);
+        }
+        .input-field:focus {
+            outline: none;
+            border-color: var(--accent);
+            box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.1);
+        }
+        .sidebar-item {
+            transition: all 0.2s;
+        }
+        .sidebar-item:hover, .sidebar-item.active {
+            background: var(--bg-tertiary);
+        }
+        .sidebar-item.active {
+            color: var(--accent);
+            border-left: 3px solid var(--accent);
+        }
+        .toast {
+            animation: slideIn 0.3s ease, fadeOut 0.3s ease 2.7s;
+        }
+        @keyframes slideIn {
+            from { transform: translateX(100%); opacity: 0; }
+            to { transform: translateX(0); opacity: 1; }
+        }
+        @keyframes fadeOut {
+            from { opacity: 1; }
+            to { opacity: 0; }
+        }
+        .grade-a { color: #10b981; background: #ecfdf5; }
+        .grade-b { color: #3b82f6; background: #eff6ff; }
+        .grade-c { color: #f59e0b; background: #fffbeb; }
+        .grade-f { color: #ef4444; background: #fef2f2; }
+        .dark .grade-a { color: #34d399; background: #064e3b; }
+        .dark .grade-b { color: #60a5fa; background: #1e3a5a; }
+        .dark .grade-c { color: #fbbf24; background: #451a03; }
+        .dark .grade-f { color: #f87171; background: #450a0a; }
+        .panel-overlay {
+            background: rgba(0, 0, 0, 0.5);
+            opacity: 0;
+            visibility: hidden;
+            transition: all 0.3s;
+        }
+        .panel-overlay.open { opacity: 1; visibility: visible; }
+        .course-panel {
+            transform: translateX(100%);
+            transition: transform 0.3s ease;
+        }
+        .course-panel.open { transform: translateX(0); }
+        .gpa-ring {
+            transform: rotate(-90deg);
+        }
+        .gpa-ring circle {
+            transition: stroke-dashoffset 0.5s ease;
+        }
+        input[type="number"]::-webkit-inner-spin-button,
+        input[type="number"]::-webkit-outer-spin-button {
+            -webkit-appearance: none;
+            margin: 0;
+        }
+        input[type="number"] { -moz-appearance: textfield; }
+        .skeleton {
+            background: linear-gradient(90deg, var(--bg-tertiary) 25%, var(--bg-secondary) 50%, var(--bg-tertiary) 75%);
+            background-size: 200% 100%;
+            animation: shimmer 1.5s infinite;
+        }
+        @keyframes shimmer {
+            0% { background-position: 200% 0; }
+            100% { background-position: -200% 0; }
+        }
+
+        /* Predictor slider */
+        .pred-slider {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 100%;
+            height: 8px;
+            border-radius: 9999px;
+            outline: none;
+            cursor: pointer;
+            transition: background 0.15s;
+            background: linear-gradient(to right, var(--slider-color, #6366f1) var(--val, 0%), var(--bg-tertiary) var(--val, 0%));
+        }
+        .pred-slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 22px; height: 22px;
+            border-radius: 50%;
+            background: var(--slider-color, #6366f1);
+            border: 3px solid #fff;
+            box-shadow: 0 1px 6px rgba(0,0,0,0.22);
+            cursor: pointer;
+            transition: background 0.15s;
+        }
+        .pred-slider::-moz-range-thumb {
+            width: 22px; height: 22px;
+            border-radius: 50%;
+            background: var(--slider-color, #6366f1);
+            border: 3px solid #fff;
+            box-shadow: 0 1px 6px rgba(0,0,0,0.22);
+            cursor: pointer;
+        }
+        .dark .pred-slider::-webkit-slider-thumb { border-color: #1e293b; }
+        .dark .pred-slider::-moz-range-thumb    { border-color: #1e293b; }
+        /* Predicted (dashed) slider for unfilled components */
+        .pred-slider.is-predicted {
+            opacity: 0.75;
+        }
+        .pred-slider.is-predicted::-webkit-slider-thumb { border-style: dashed; }
+        /* Course expand/collapse */
+        .pred-course-body { display: none; }
+        .pred-course-body.open { display: block; }
+        .pred-chevron { transition: transform 0.2s; }
+        .pred-chevron.open { transform: rotate(180deg); }
+    </style>
+</head>
+<body>
+    <div id="app" class="flex min-h-screen">
+        <!-- Sidebar -->
+        <aside id="sidebar" class="w-64 card border-r fixed h-full z-40 flex flex-col transition-transform lg:translate-x-0 -translate-x-full">
+            <div class="p-5 border-b" style="border-color: var(--border-color)">
+                <h1 class="text-xl font-bold flex items-center gap-2">
+                    <span class="w-8 h-8 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-lg flex items-center justify-center text-white text-sm">G</span>
+                    GradeFlow
+                </h1>
+            </div>
+            <nav class="flex-1 p-3 space-y-1">
+                <button onclick="navigate('dashboard')" data-nav="dashboard" class="sidebar-item w-full text-left px-4 py-3 rounded-lg flex items-center gap-3">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zm10 0a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zm10 0a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"></path></svg>
+                    Dashboard
+                </button>
+                <button onclick="navigate('semesters')" data-nav="semesters" class="sidebar-item w-full text-left px-4 py-3 rounded-lg flex items-center gap-3">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"></path></svg>
+                    Semesters
+                </button>
+                <button onclick="navigate('analytics')" data-nav="analytics" class="sidebar-item w-full text-left px-4 py-3 rounded-lg flex items-center gap-3">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path></svg>
+                    Analytics
+                </button>
+                <button onclick="navigate('predictor')" data-nav="predictor" class="sidebar-item w-full text-left px-4 py-3 rounded-lg flex items-center gap-3">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"></path></svg>
+                    Predictor
+                </button>
+                <button onclick="navigate('settings')" data-nav="settings" class="sidebar-item w-full text-left px-4 py-3 rounded-lg flex items-center gap-3">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
+                    Settings
+                </button>
+            </nav>
+            <div class="p-4 border-t" style="border-color: var(--border-color)">
+                <div id="userInfo" class="text-sm" style="color: var(--text-muted)">
+                    No Sync ID
+                </div>
+            </div>
+        </aside>
+
+        <!-- Mobile sidebar toggle -->
+        <button id="sidebarToggle" class="lg:hidden fixed top-4 left-4 z-50 p-2 card rounded-lg" onclick="toggleSidebar()">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path></svg>
+        </button>
+
+        <!-- Main Content -->
+        <main class="flex-1 lg:ml-64">
+            <!-- Header -->
+            <header class="card border-b sticky top-0 z-30 px-3 sm:px-6 py-3 sm:py-4 flex items-center justify-between">
+                <div class="lg:hidden w-10"></div>
+                <h2 id="pageTitle" class="text-base sm:text-lg font-semibold">Dashboard</h2>
+                <div class="flex items-center gap-2 sm:gap-4">
+                    <!-- Always visible CGPA -->
+                    <div class="flex items-center gap-1 sm:gap-2 px-2 sm:px-4 py-1 sm:py-2 bg-gradient-to-r from-indigo-500 to-purple-600 text-white rounded-full">
+                        <span class="text-xs sm:text-sm font-medium">CGPA</span>
+                        <span id="headerCGPA" class="text-sm sm:text-lg font-bold">0.00</span>
+                    </div>
+                    <!-- Dark mode toggle -->
+                    <button onclick="toggleDarkMode()" class="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 transition">
+                        <svg id="sunIcon" class="w-5 h-5 hidden" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"></path></svg>
+                        <svg id="moonIcon" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"></path></svg>
+                    </button>
+                </div>
+            </header>
+
+            <!-- Page Content -->
+            <div id="pageContent" class="p-3 sm:p-6"></div>
+        </main>
+    </div>
+
+    <!-- Course Panel -->
+    <div id="panelOverlay" class="panel-overlay fixed inset-0 z-50" onclick="closePanel()"></div>
+    <div id="coursePanel" class="course-panel fixed right-0 top-0 h-full w-full sm:max-w-lg card border-l z-50 overflow-y-auto">
+        <div id="coursePanelContent"></div>
+    </div>
+
+    <!-- Toast Container -->
+    <div id="toastContainer" class="fixed bottom-4 right-3 sm:right-4 left-3 sm:left-auto z-50 space-y-2 max-w-sm sm:max-w-none ml-auto"></div>
+
+    <!-- Firebase SDK -->
+    <script src="https://www.gstatic.com/firebasejs/10.7.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.0/firebase-database-compat.js"></script>
+
+    <script>
+        // ============ FIREBASE CONFIG ============
+        const FIREBASE_CONFIG = {
+            apiKey: "AIzaSyBLbOz8FooTNHWQ1UOm_ZBx5BgFoFEpfJM",
+            authDomain: "gpa-cs.firebaseapp.com",
+            databaseURL: "https://gpa-cs-default-rtdb.asia-southeast1.firebasedatabase.app",
+            projectId: "gpa-cs",
+            storageBucket: "gpa-cs.firebasestorage.app",
+            messagingSenderId: "145861689491",
+            appId: "1:145861689491:web:84604bd9e251bf86038d66"
+        };
+
+        // ============ STATE MANAGEMENT ============
+        let state = {
+            semesters: [],
+            gradingScale: [
+                { id: 'gs1', min: 85, grade: 'A',  gpa: 4.0 },
+                { id: 'gs2', min: 75, grade: 'A-', gpa: 3.7 },
+                { id: 'gs3', min: 65, grade: 'B+', gpa: 3.3 },
+                { id: 'gs4', min: 55, grade: 'B',  gpa: 3.0 },
+                { id: 'gs5', min: 45, grade: 'C+', gpa: 2.7 },
+                { id: 'gs6', min: 35, grade: 'C',  gpa: 2.0 },
+                { id: 'gs7', min: 0,  grade: 'F',  gpa: 0.0 }
+            ],
+            syncId: null,
+            targetGrade: 'A',
+            darkMode: false
+        };
+
+        let currentPage = 'dashboard';
+        let openCourseId = null;
+        let openSemesterId = null;
+        let charts = {};
+        let firebaseApp = null;
+        let db = null;
+        let saveTimeout = null;
+        let lastWriteId = null;       // unique id of our last write — used to skip our own echo
+        let pendingRemoteUpdate = null;
+
+        // ============ INITIALIZATION ============
+        function init() {
+            loadFromStorage();
+            ensureGradingScaleIds();
+            applyDarkMode();
+            navigate('dashboard');
+            initFirebase();
+        }
+
+        function loadFromStorage() {
+            // localStorage only holds device-local settings (syncId, darkMode)
+            // semesters & gradingScale come from Firebase
+            try {
+                const saved = localStorage.getItem('gradeflow_local');
+                if (saved) {
+                    const data = JSON.parse(saved);
+                    state.syncId      = data.syncId      || null;
+                    state.targetGrade = data.targetGrade || 'A';
+                    state.darkMode    = data.darkMode    || false;
+                }
+            } catch (e) {
+                console.error('Load error:', e);
+            }
+        }
+
+        // Ensure every grading scale entry has a stable id
+        function ensureGradingScaleIds() {
+            state.gradingScale = state.gradingScale.map(s =>
+                s.id ? s : { ...s, id: 'gs_' + Math.random().toString(36).slice(2) }
+            );
+        }
+
+        function saveLocalSettings() {
+            // Only persist device-local settings to localStorage
+            try {
+                localStorage.setItem('gradeflow_local', JSON.stringify({
+                    syncId:      state.syncId,
+                    targetGrade: state.targetGrade,
+                    darkMode:    state.darkMode
+                }));
+            } catch (e) {
+                console.error('Save error:', e);
+            }
+        }
+
+        function saveToStorage() {
+            saveLocalSettings();
+            updateHeaderCGPA();
+        }
+
+        // Debounced save — syncs to Firebase (source of truth for data)
+        function debouncedSave() {
+            clearTimeout(saveTimeout);
+            saveTimeout = setTimeout(() => {
+                updateHeaderCGPA();
+                syncToFirebase();
+            }, 500);
+        }
+
+        // ============ CALCULATIONS ============
+        function getGradeInfo(mark) {
+            if (mark === null || mark === undefined || isNaN(mark)) {
+                return { grade: '-', gpa: 0, class: '' };
+            }
+            for (const scale of state.gradingScale) {
+                if (mark >= scale.min) {
+                    let gradeClass = 'grade-f';
+                    if (scale.gpa >= 3.7) gradeClass = 'grade-a';
+                    else if (scale.gpa >= 3.0) gradeClass = 'grade-b';
+                    else if (scale.gpa >= 2.0) gradeClass = 'grade-c';
+                    return { grade: scale.grade, gpa: scale.gpa, class: gradeClass };
+                }
+            }
+            return { grade: 'F', gpa: 0, class: 'grade-f' };
+        }
+
+        // Returns the hex slider colour for a given mark
+        function gradeColor(mark) {
+            if (mark === null || mark === undefined || isNaN(mark)) return '#6366f1';
+            const gi = getGradeInfo(mark);
+            if (gi.class === 'grade-a') return '#10b981';
+            if (gi.class === 'grade-b') return '#3b82f6';
+            if (gi.class === 'grade-c') return '#f59e0b';
+            return '#ef4444';
+        }
+
+        function calculateCourseMark(course) {
+            if (!course.components || course.components.length === 0) {
+                return { mark: null, completed: 0, total: 0, predicted: null };
+            }
+            
+            let weightedSum = 0;
+            let totalWeight = 0;
+            let completedWeight = 0;
+            
+            for (const comp of course.components) {
+                totalWeight += (comp.weight || 0);
+                if (comp.mark !== null && comp.mark !== undefined && comp.mark !== '') {
+                    weightedSum += (parseFloat(comp.mark) || 0) * (comp.weight || 0) / 100;
+                    completedWeight += (comp.weight || 0);
+                }
+            }
+            
+            if (completedWeight === 0) {
+                return { mark: null, completed: 0, total: totalWeight, predicted: null };
+            }
+            
+            // Current mark based on completed components only
+            const currentMark = (weightedSum / completedWeight) * 100;
+            
+            // Predicted final mark if maintaining same performance
+            const predicted = completedWeight < totalWeight ? currentMark : null;
+            
+            return { 
+                mark: currentMark, 
+                completed: completedWeight, 
+                total: totalWeight, 
+                predicted: predicted,
+                currentMark: currentMark
+            };
+        }
+
+        function renderRequiredSection(course) {
+            const req = calculateRequiredMark(course, state.targetGrade);
+            if (!req) return '';
+            const impossible  = req.needed > 100;
+            const achieved    = req.needed <= 0;
+            const targetScale = state.gradingScale.find(s => s.grade === state.targetGrade);
+            const gradeClass  = targetScale ? getGradeInfo(targetScale.min).class : '';
+            const circ        = 2 * Math.PI * 32;
+            const offset      = circ * (1 - Math.min(req.needed, 100) / 100);
+            let body;
+            if (achieved) {
+                body = '<div class="text-green-500 font-semibold text-sm">\u2713 Already achieved ' + state.targetGrade + '!</div>';
+            } else if (impossible) {
+                body = '<div class="text-red-500 font-semibold text-sm">\u2717 ' + state.targetGrade + ' is no longer achievable (would need ' + req.needed.toFixed(1) + '%)</div>';
+            } else {
+                body = '<div class="flex items-center justify-between">'
+                    + '<div>'
+                    + '<div class="text-2xl font-bold" style="color: var(--text-primary)">' + req.needed.toFixed(1) + '%</div>'
+                    + '<div class="text-xs mt-0.5" style="color: var(--text-muted)">avg on remaining ' + req.remainingWeight + '% weight</div>'
+                    + '</div>'
+                    + '<div class="w-20 h-20">'
+                    + '<svg viewBox="0 0 80 80" class="w-full h-full" style="transform:rotate(-90deg)">'
+                    + '<circle cx="40" cy="40" r="32" fill="none" stroke="var(--border-color)" stroke-width="7"/>'
+                    + '<circle cx="40" cy="40" r="32" fill="none" stroke="#6366f1" stroke-width="7" stroke-linecap="round"'
+                    + ' stroke-dasharray="' + circ.toFixed(2) + '" stroke-dashoffset="' + offset.toFixed(2) + '"/>'
+                    + '</svg></div></div>';
+            }
+            return '<div class="rounded-xl p-4" style="border:1px solid var(--border-color);background:var(--bg-tertiary)" data-required-section>'
+                + '<div class="flex items-center justify-between mb-2">'
+                + '<span class="text-sm font-medium" style="color:var(--text-secondary)">Needed for '
+                + '<span class="px-2 py-0.5 rounded-lg text-xs font-bold ml-1 ' + gradeClass + '">' + state.targetGrade + '</span></span>'
+                + '<button onclick="navigate(\'settings\')" class="text-xs underline" style="color:var(--text-muted)">Change target</button>'
+                + '</div>' + body + '</div>';
+        }
+
+        // Returns the mark needed on remaining assessments to reach targetGrade
+        function calculateRequiredMark(course, targetGradeStr) {
+            const targetScale = state.gradingScale.find(s => s.grade === targetGradeStr);
+            if (!targetScale) return null;
+            const targetMin = targetScale.min;
+
+            let earnedWeighted = 0;
+            let completedWeight = 0;
+            let remainingWeight = 0;
+
+            for (const comp of (course.components || [])) {
+                const w = comp.weight || 0;
+                const hasmark = comp.mark !== null && comp.mark !== undefined && comp.mark !== '';
+                if (hasmark) {
+                    earnedWeighted += (parseFloat(comp.mark) || 0) * w / 100;
+                    completedWeight += w;
+                } else {
+                    remainingWeight += w;
+                }
+            }
+
+            if (remainingWeight === 0) return null; // all done
+
+            // needed = (targetMin - earnedWeighted) / (remainingWeight / 100)
+            const needed = (targetMin - earnedWeighted) / (remainingWeight / 100);
+            return { needed: Math.max(0, needed), remainingWeight, targetMin };
+        }
+
+        function calculateSemesterGPA(semester) {
+            if (!semester.courses || semester.courses.length === 0) {
+                return { gpa: 0, credits: 0, totalCredits: 0 };
+            }
+            
+            let totalPoints = 0;
+            let totalCredits = 0;
+            let earnedCredits = 0;
+            
+            for (const course of semester.courses) {
+                const credits = parseFloat(course.credits) || 0;
+                totalCredits += credits;
+                
+                const result = calculateCourseMark(course);
+                if (result.mark !== null) {
+                    const gradeInfo = getGradeInfo(result.mark);
+                    totalPoints += gradeInfo.gpa * credits;
+                    earnedCredits += credits;
+                }
+            }
+            
+            return {
+                gpa: earnedCredits > 0 ? totalPoints / earnedCredits : 0,
+                credits: earnedCredits,
+                totalCredits: totalCredits
+            };
+        }
+
+        function calculateCGPA() {
+            let totalPoints = 0;
+            let totalCredits = 0;
+            
+            for (const sem of state.semesters) {
+                const result = calculateSemesterGPA(sem);
+                if (result.credits > 0) {
+                    totalPoints += result.gpa * result.credits;
+                    totalCredits += result.credits;
+                }
+            }
+            
+            return totalCredits > 0 ? totalPoints / totalCredits : 0;
+        }
+
+        function updateHeaderCGPA() {
+            const cgpa = calculateCGPA();
+            document.getElementById('headerCGPA').textContent = cgpa.toFixed(2);
+        }
+
+        // ============ DARK MODE ============
+        function toggleDarkMode() {
+            state.darkMode = !state.darkMode;
+            applyDarkMode();
+            saveLocalSettings();
+        }
+
+        function applyDarkMode() {
+            document.documentElement.classList.toggle('dark', state.darkMode);
+            document.getElementById('sunIcon').classList.toggle('hidden', !state.darkMode);
+            document.getElementById('moonIcon').classList.toggle('hidden', state.darkMode);
+        }
+
+        // ============ NAVIGATION ============
+        function navigate(page) {
+            currentPage = page;
+            
+            // Update sidebar
+            document.querySelectorAll('[data-nav]').forEach(el => {
+                el.classList.toggle('active', el.dataset.nav === page);
+            });
+            
+            // Update title
+            const titles = {
+                dashboard: 'Dashboard',
+                semesters: 'Semesters',
+                analytics: 'Analytics',
+                predictor: 'GPA Predictor',
+                settings: 'Settings'
+            };
+            document.getElementById('pageTitle').textContent = titles[page] || 'Dashboard';
+            
+            // Render page
+            renderPage();
+            
+            // Close mobile sidebar
+            document.getElementById('sidebar').classList.add('-translate-x-full');
+        }
+
+        function toggleSidebar() {
+            document.getElementById('sidebar').classList.toggle('-translate-x-full');
+        }
+
+        function renderPage() {
+            const container = document.getElementById('pageContent');
+            
+            switch (currentPage) {
+                case 'dashboard': renderDashboard(container); break;
+                case 'semesters': renderSemesters(container); break;
+                case 'analytics': renderAnalytics(container); break;
+                case 'predictor': renderPredictor(container); break;
+                case 'settings': renderSettings(container); break;
+            }
+            
+            updateHeaderCGPA();
+        }
+
+        // ============ DASHBOARD ============
+        function renderDashboard(container) {
+            const cgpa = calculateCGPA();
+            const totalCredits = state.semesters.reduce((sum, s) => sum + calculateSemesterGPA(s).credits, 0);
+            const semesterCount = state.semesters.length;
+            
+            // Find best/worst
+            let bestCourse = null, worstCourse = null;
+            let bestMark = -1, worstMark = 101;
+            
+            for (const sem of state.semesters) {
+                for (const course of (sem.courses || [])) {
+                    const result = calculateCourseMark(course);
+                    if (result.mark !== null) {
+                        if (result.mark > bestMark) { bestMark = result.mark; bestCourse = course; }
+                        if (result.mark < worstMark) { worstMark = result.mark; worstCourse = course; }
+                    }
+                }
+            }
+            
+            const circumference = 2 * Math.PI * 54;
+            const progress = (cgpa / 4) * circumference;
+            
+            container.innerHTML = `
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                    <!-- CGPA Ring -->
+                    <div class="card rounded-2xl p-6 flex flex-col items-center justify-center">
+                        <svg class="gpa-ring w-40 h-40" viewBox="0 0 120 120">
+                            <circle cx="60" cy="60" r="54" fill="none" stroke="var(--border-color)" stroke-width="8"/>
+                            <circle cx="60" cy="60" r="54" fill="none" stroke="url(#gradient)" stroke-width="8" 
+                                stroke-linecap="round" stroke-dasharray="${circumference}" 
+                                stroke-dashoffset="${circumference - progress}"/>
+                            <defs>
+                                <linearGradient id="gradient" x1="0%" y1="0%" x2="100%" y2="0%">
+                                    <stop offset="0%" stop-color="#6366f1"/>
+                                    <stop offset="100%" stop-color="#a855f7"/>
+                                </linearGradient>
+                            </defs>
+                        </svg>
+                        <div class="text-center mt-4">
+                            <div class="text-4xl font-bold">${cgpa.toFixed(2)}</div>
+                            <div class="text-sm" style="color: var(--text-muted)">Cumulative GPA</div>
+                        </div>
+                    </div>
+                    
+                    <!-- Stats -->
+                    <div class="lg:col-span-2 grid grid-cols-2 sm:grid-cols-3 gap-4">
+                        <div class="card rounded-2xl p-5">
+                            <div class="text-3xl font-bold text-indigo-500">${totalCredits}</div>
+                            <div class="text-sm mt-1" style="color: var(--text-muted)">Total Credits</div>
+                        </div>
+                        <div class="card rounded-2xl p-5">
+                            <div class="text-3xl font-bold text-purple-500">${semesterCount}</div>
+                            <div class="text-sm mt-1" style="color: var(--text-muted)">Semesters</div>
+                        </div>
+                        <div class="card rounded-2xl p-5 col-span-2 sm:col-span-1">
+                            <div class="text-3xl font-bold text-green-500">${bestMark >= 0 ? bestMark.toFixed(0) + '%' : '-'}</div>
+                            <div class="text-sm mt-1" style="color: var(--text-muted)">Best Mark</div>
+                        </div>
+                        
+                        <!-- Best Course -->
+                        <div class="card rounded-2xl p-5 col-span-2 sm:col-span-3">
+                            <div class="flex items-center justify-between">
+                                <div>
+                                    <div class="text-sm font-medium" style="color: var(--text-muted)">🏆 Best Performance</div>
+                                    <div class="text-lg font-semibold mt-1">${bestCourse ? bestCourse.name : 'No courses yet'}</div>
+                                </div>
+                                ${bestCourse ? `<span class="px-3 py-1 rounded-full text-sm font-medium ${getGradeInfo(bestMark).class}">${getGradeInfo(bestMark).grade}</span>` : ''}
+                            </div>
+                        </div>
+                        
+                        <!-- Worst Course -->
+                        ${worstCourse && worstCourse !== bestCourse ? `
+                        <div class="card rounded-2xl p-5 col-span-2 sm:col-span-3">
+                            <div class="flex items-center justify-between">
+                                <div>
+                                    <div class="text-sm font-medium" style="color: var(--text-muted)">📈 Needs Improvement</div>
+                                    <div class="text-lg font-semibold mt-1">${worstCourse.name}</div>
+                                </div>
+                                <span class="px-3 py-1 rounded-full text-sm font-medium ${getGradeInfo(worstMark).class}">${getGradeInfo(worstMark).grade}</span>
+                            </div>
+                        </div>
+                        ` : ''}
+                    </div>
+                </div>
+                
+                <!-- Semester Overview -->
+                <div class="mt-8">
+                    <h3 class="text-lg font-semibold mb-4">Semester Overview</h3>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                        ${state.semesters.length === 0 ? `
+                            <div class="card rounded-2xl p-8 text-center col-span-full" style="color: var(--text-muted)">
+                                <p>No semesters yet. Go to Semesters to add your first one.</p>
+                            </div>
+                        ` : state.semesters.map(sem => {
+                            const result = calculateSemesterGPA(sem);
+                            const progress = (result.gpa / 4) * 100;
+                            return `
+                                <div class="card rounded-2xl p-5 cursor-pointer hover:shadow-lg transition" onclick="navigate('semesters')">
+                                    <div class="flex items-center justify-between mb-3">
+                                        <span class="font-medium">${sem.name}</span>
+                                        <span class="text-lg font-bold">${result.gpa.toFixed(2)}</span>
+                                    </div>
+                                    <div class="h-2 rounded-full" style="background: var(--bg-tertiary)">
+                                        <div class="h-full rounded-full bg-gradient-to-r from-indigo-500 to-purple-600 transition-all" style="width: ${progress}%"></div>
+                                    </div>
+                                    <div class="text-sm mt-2" style="color: var(--text-muted)">${result.credits} credits completed</div>
+                                </div>
+                            `;
+                        }).join('')}
+                    </div>
+                </div>
+            `;
+        }
+
+        // ============ SEMESTERS PAGE ============
+        function renderSemesters(container) {
+            // Find best GPA semester
+            let bestSemGPA = -1, bestSemId = null;
+            for (const sem of state.semesters) {
+                const gpa = calculateSemesterGPA(sem).gpa;
+                if (gpa > bestSemGPA) { bestSemGPA = gpa; bestSemId = sem.id; }
+            }
+            
+            container.innerHTML = `
+                <div class="flex items-center justify-between mb-6 gap-3">
+                    <div class="min-w-0">
+                        <h2 class="text-xl sm:text-2xl font-bold">My Semesters</h2>
+                        <p style="color: var(--text-muted)" class="text-sm mt-1 hidden sm:block">Manage your academic semesters and courses</p>
+                    </div>
+                    <button onclick="addSemester()" class="flex-shrink-0 px-3 sm:px-4 py-2 bg-gradient-to-r from-indigo-500 to-purple-600 text-white rounded-lg font-medium hover:opacity-90 transition flex items-center gap-2">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
+                        <span class="hidden sm:inline">Add Semester</span>
+                    </button>
+                </div>
+                
+                <div id="semestersList" class="space-y-6">
+                    ${state.semesters.length === 0 ? `
+                        <div class="card rounded-2xl p-12 text-center">
+                            <div class="text-6xl mb-4">📚</div>
+                            <h3 class="text-xl font-semibold mb-2">No Semesters Yet</h3>
+                            <p style="color: var(--text-muted)" class="mb-4">Start by adding your first semester</p>
+                            <button onclick="addSemester()" class="px-6 py-3 bg-gradient-to-r from-indigo-500 to-purple-600 text-white rounded-lg font-medium">
+                                Add First Semester
+                            </button>
+                        </div>
+                    ` : state.semesters.map(sem => renderSemesterCard(sem, sem.id === bestSemId)).join('')}
+                </div>
+            `;
+        }
+
+        function renderSemesterCard(sem, isBest) {
+            const result = calculateSemesterGPA(sem);
+            const progress = (result.gpa / 4) * 100;
+            
+            return `
+                <div class="card rounded-2xl overflow-hidden" data-semester-id="${sem.id}">
+                    <div class="p-4 sm:p-5 border-b flex items-center justify-between gap-2" style="border-color: var(--border-color)">
+                        <div class="flex items-center gap-2 min-w-0 flex-1">
+                            ${isBest && result.gpa > 0 ? '<span class="text-yellow-500 text-xl flex-shrink-0">⭐</span>' : ''}
+                            <input type="text" value="${sem.name}" 
+                                class="input-field px-2 sm:px-3 py-2 rounded-lg font-semibold text-base sm:text-lg bg-transparent border-none focus:bg-opacity-100 min-w-0 w-full"
+                                style="background: transparent;"
+                                oninput="updateSemesterName('${sem.id}', this.value)">
+                        </div>
+                        <div class="flex items-center gap-2 sm:gap-4 flex-shrink-0">
+                            <div class="text-right">
+                                <div class="text-xl sm:text-2xl font-bold" data-sem-gpa="${sem.id}">${result.gpa.toFixed(2)}</div>
+                                <div class="text-xs sm:text-sm" style="color: var(--text-muted)" data-sem-credits="${sem.id}">${result.credits} cr</div>
+                            </div>
+                            <button onclick="exportSemesterTemplate('${sem.id}')" title="Export as template" class="p-2 text-indigo-500 hover:bg-indigo-50 dark:hover:bg-indigo-900/20 rounded-lg transition">
+                                <svg class="w-4 h-4 sm:w-5 sm:h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
+                            </button>
+                            <button onclick="deleteSemester('${sem.id}')" class="p-2 text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition">
+                                <svg class="w-4 h-4 sm:w-5 sm:h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                            </button>
+                        </div>
+                    </div>
+                    
+                    <!-- Progress Bar -->
+                    <div class="h-1 bg-gray-200 dark:bg-gray-700">
+                        <div class="h-full bg-gradient-to-r from-indigo-500 to-purple-600 transition-all" style="width: ${progress}%" data-sem-progress="${sem.id}"></div>
+                    </div>
+                    
+                    <!-- Courses -->
+                    <div class="p-3 sm:p-5">
+                        <div class="overflow-x-auto">
+                            <table class="w-full">
+                                <thead>
+                                    <tr class="text-left text-sm" style="color: var(--text-muted)">
+                                        <th class="pb-3 font-medium">Course</th>
+                                        <th class="pb-3 font-medium text-center hidden sm:table-cell">Credits</th>
+                                        <th class="pb-3 font-medium text-center">Mark</th>
+                                        <th class="pb-3 font-medium text-center">Grade</th>
+                                        <th class="pb-3 font-medium text-center hidden sm:table-cell">Status</th>
+                                        <th class="pb-3 font-medium w-10"></th>
+                                    </tr>
+                                </thead>
+                                <tbody data-courses-list="${sem.id}">
+                                    ${(sem.courses || []).map(course => renderCourseRow(sem.id, course)).join('')}
+                                </tbody>
+                            </table>
+                        </div>
+                        
+                        <button onclick="addCourse('${sem.id}')" class="mt-4 w-full py-3 border-2 border-dashed rounded-xl text-sm font-medium hover:border-indigo-400 hover:text-indigo-500 transition" style="border-color: var(--border-color); color: var(--text-muted)">
+                            + Add Course
+                        </button>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderCourseRow(semId, course) {
+            const result = calculateCourseMark(course);
+            const gradeInfo = getGradeInfo(result.mark);
+            const isComplete = result.total > 0 && result.completed >= result.total;
+            const completionPct = result.total > 0 ? Math.round((result.completed / result.total) * 100) : 0;
+            
+            return `
+                <tr class="border-t cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800/50 transition" 
+                    style="border-color: var(--border-color)" 
+                    onclick="openCoursePanel('${semId}', '${course.id}')"
+                    data-course-row="${course.id}">
+                    <td class="py-3 sm:py-4">
+                        <div class="font-medium text-sm sm:text-base">${course.name}</div>
+                        ${course.lecturer ? `<div class="text-xs sm:text-sm" style="color: var(--text-muted)">${course.lecturer}</div>` : ''}
+                    </td>
+                    <td class="py-3 sm:py-4 text-center hidden sm:table-cell" data-course-credits="${course.id}">${course.credits || '-'}</td>
+                    <td class="py-3 sm:py-4 text-center font-semibold text-sm sm:text-base" data-course-mark="${course.id}">
+                        ${result.mark !== null ? result.mark.toFixed(1) + '%' : '-'}
+                    </td>
+                    <td class="py-3 sm:py-4 text-center">
+                        <span class="px-2 py-1 rounded-lg text-xs sm:text-sm font-medium ${gradeInfo.class}" data-course-grade="${course.id}">${gradeInfo.grade}</span>
+                    </td>
+                    <td class="py-3 sm:py-4 text-center hidden sm:table-cell">
+                        ${isComplete ? 
+                            '<span class="text-green-500 text-sm">✓ Complete</span>' : 
+                            result.completed > 0 ? 
+                                `<span class="text-amber-500 text-sm">${completionPct}% done</span>` : 
+                                '<span class="text-gray-400 text-sm">Not started</span>'
+                        }
+                    </td>
+                    <td class="py-4 text-center" onclick="event.stopPropagation()">
+                        <button onclick="deleteCourse('${semId}', '${course.id}')" class="p-1 text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded transition">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                        </button>
+                    </td>
+                </tr>
+            `;
+        }
+
+        // ============ COURSE PANEL ============
+        function openCoursePanel(semId, courseId) {
+            openSemesterId = semId;
+            openCourseId = courseId;
+            
+            const semester = state.semesters.find(s => s.id === semId);
+            const course = semester?.courses?.find(c => c.id === courseId);
+            
+            if (!course) return;
+            
+            renderCoursePanel(course);
+            
+            document.getElementById('panelOverlay').classList.add('open');
+            document.getElementById('coursePanel').classList.add('open');
+        }
+
+        function renderCoursePanel(course) {
+            const result = calculateCourseMark(course);
+            const gradeInfo = getGradeInfo(result.mark);
+            const isComplete = result.total > 0 && result.completed >= result.total;
+            const weightStatus = result.total === 100 ? 'valid' : result.total > 100 ? 'over' : 'under';
+            
+            document.getElementById('coursePanelContent').innerHTML = `
+                <div class="sticky top-0 p-4 border-b flex items-center justify-between" style="background: var(--bg-secondary); border-color: var(--border-color)">
+                    <h3 class="font-semibold text-lg">Course Details</h3>
+                    <button onclick="closePanel()" class="p-2 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-lg transition">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                    </button>
+                </div>
+                
+                <div class="p-5 space-y-6">
+                    <!-- Grade Summary -->
+                    <div class="card rounded-xl p-5 text-center" style="background: var(--bg-tertiary)">
+                        <div class="text-5xl font-bold ${gradeInfo.class.replace('background', '')}" style="color: inherit" data-panel-grade>
+                            ${gradeInfo.grade}
+                        </div>
+                        <div class="text-2xl font-semibold mt-2" data-panel-mark>
+                            ${result.mark !== null ? result.mark.toFixed(1) + '%' : 'No marks'}
+                        </div>
+                        ${!isComplete && result.predicted !== null ? `
+                            <div class="text-sm mt-2 text-amber-500" data-panel-predicted>
+                                📊 Predicted final: ${result.predicted.toFixed(1)}% (if maintaining current performance)
+                            </div>
+                        ` : ''}
+                        <div class="mt-3 flex items-center justify-center gap-2" data-panel-status>
+                            ${isComplete ? 
+                                '<span class="px-3 py-1 bg-green-100 dark:bg-green-900/30 text-green-600 dark:text-green-400 rounded-full text-sm">✓ Complete</span>' : 
+                                `<span class="px-3 py-1 bg-amber-100 dark:bg-amber-900/30 text-amber-600 dark:text-amber-400 rounded-full text-sm">${Math.round((result.completed / result.total) * 100) || 0}% Complete</span>`
+                            }
+                        </div>
+                    </div>
+
+                    <!-- Required mark to reach target grade -->
+                    ${renderRequiredSection(course)}
+                    
+                    <!-- Course Info -->
+                    <div class="space-y-4">
+                        <div>
+                            <label class="block text-sm font-medium mb-2" style="color: var(--text-secondary)">Course Name</label>
+                            <input type="text" value="${course.name}" 
+                                class="input-field w-full px-4 py-3 rounded-xl"
+                                oninput="updateCourseField('name', this.value)"
+                                data-field="name">
+                        </div>
+                        
+                        <div class="grid grid-cols-2 gap-4">
+                            <div>
+                                <label class="block text-sm font-medium mb-2" style="color: var(--text-secondary)">Credits</label>
+                                <input type="number" value="${course.credits || ''}" 
+                                    class="input-field w-full px-4 py-3 rounded-xl"
+                                    oninput="updateCourseField('credits', this.value)"
+                                    data-field="credits"
+                                    min="0" step="0.5">
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium mb-2" style="color: var(--text-secondary)">Lecturer</label>
+                                <input type="text" value="${course.lecturer || ''}" 
+                                    class="input-field w-full px-4 py-3 rounded-xl"
+                                    oninput="updateCourseField('lecturer', this.value)"
+                                    data-field="lecturer"
+                                    placeholder="Optional">
+                            </div>
+                        </div>
+                        
+                        <div>
+                            <label class="block text-sm font-medium mb-2" style="color: var(--text-secondary)">Notes</label>
+                            <textarea class="input-field w-full px-4 py-3 rounded-xl resize-none" rows="2"
+                                oninput="updateCourseField('notes', this.value)"
+                                data-field="notes"
+                                placeholder="Optional notes...">${course.notes || ''}</textarea>
+                        </div>
+                    </div>
+                    
+                    <!-- Assessment Components -->
+                    <div>
+                        <div class="flex items-center justify-between mb-3">
+                            <label class="text-sm font-medium" style="color: var(--text-secondary)">Assessments</label>
+                            <div class="flex items-center gap-3">
+                                <div class="text-sm" data-weight-status>
+                                    ${weightStatus === 'valid' ? 
+                                        '<span class="text-green-500 font-medium">✓ 100%</span>' : 
+                                        weightStatus === 'over' ? 
+                                            `<span class="text-red-500 font-medium">⚠ ${result.total}% (over)</span>` : 
+                                            `<span class="text-amber-500 font-medium">${result.total}% / 100%</span>`
+                                    }
+                                </div>
+                                <button onclick="addComponent()" class="px-3 py-1.5 bg-indigo-500 text-white rounded-lg text-xs font-medium hover:bg-indigo-600 transition flex items-center gap-1">
+                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
+                                    Add
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Weight progress bar -->
+                        <div class="mb-4">
+                            <div class="h-1.5 rounded-full overflow-hidden" style="background: var(--bg-tertiary)">
+                                <div class="h-full rounded-full transition-all ${result.total > 100 ? 'bg-red-500' : result.total === 100 ? 'bg-green-500' : 'bg-indigo-500'}" style="width: ${Math.min(result.total, 100)}%"></div>
+                            </div>
+                        </div>
+
+                        <!-- Column headers -->
+                        <div class="grid items-center mb-2 px-1" style="grid-template-columns: 1fr 72px 80px 32px; gap: 8px;">
+                            <span class="text-xs font-medium" style="color: var(--text-muted)">Assessment</span>
+                            <span class="text-xs font-medium text-center" style="color: var(--text-muted)">Weight %</span>
+                            <span class="text-xs font-medium text-center" style="color: var(--text-muted)">Mark /100</span>
+                            <span></span>
+                        </div>
+
+                        <div class="space-y-2" id="componentsList">
+                            ${(course.components || []).map((comp) => {
+                                const hasmark = comp.mark !== null && comp.mark !== undefined && comp.mark !== '';
+                                const contribution = hasmark ? ((parseFloat(comp.mark) * (comp.weight || 0)) / 100).toFixed(1) : null;
+                                return `
+                                <div class="rounded-xl overflow-hidden" style="border: 1px solid var(--border-color)" data-component-id="${comp.id}">
+                                    <div class="grid items-center px-3 py-2.5" style="grid-template-columns: 1fr 72px 80px 32px; gap: 8px; background: var(--bg-secondary)">
+                                        <input type="text" value="${comp.name}" 
+                                            class="input-field px-2 py-1.5 rounded-lg text-sm font-medium w-full"
+                                            placeholder="Name"
+                                            oninput="updateComponent('${comp.id}', 'name', this.value)">
+                                        <input type="number" value="${comp.weight || ''}" 
+                                            class="input-field px-2 py-1.5 rounded-lg text-sm text-center w-full"
+                                            placeholder="0"
+                                            min="0" max="100" step="1"
+                                            oninput="updateComponent('${comp.id}', 'weight', this.value)"
+                                            data-comp-weight="${comp.id}">
+                                        <input type="number" value="${hasmark ? comp.mark : ''}" 
+                                            class="input-field px-2 py-1.5 rounded-lg text-sm text-center w-full ${hasmark ? 'font-semibold' : ''}"
+                                            placeholder="--"
+                                            min="0" max="100" step="0.1"
+                                            oninput="updateComponent('${comp.id}', 'mark', this.value)"
+                                            data-comp-mark="${comp.id}">
+                                        <button onclick="deleteComponent('${comp.id}')" class="flex items-center justify-center w-8 h-8 text-red-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition">
+                                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                                        </button>
+                                    </div>
+                                    ${contribution !== null ? `
+                                    <div class="px-3 py-1.5 flex items-center gap-1.5 text-xs" style="background: var(--bg-tertiary); color: var(--text-muted)">
+                                        <span>Contributes</span>
+                                        <span class="font-semibold" style="color: var(--text-secondary)">${contribution}%</span>
+                                        <span>to final mark</span>
+                                    </div>` : ''}
+                                </div>
+                            `}).join('')}
+                        </div>
+
+                        ${(course.components || []).length === 0 ? `
+                            <div class="text-center py-6 rounded-xl mt-2" style="border: 2px dashed var(--border-color); color: var(--text-muted)">
+                                <p class="text-sm">No assessments yet</p>
+                                <p class="text-xs mt-1">Click "Add" above to get started</p>
+                            </div>
+                        ` : ''}
+                    </div>
+                </div>
+            `;
+        }
+
+        function closePanel() {
+            document.getElementById('panelOverlay').classList.remove('open');
+            document.getElementById('coursePanel').classList.remove('open');
+            openCourseId = null;
+            openSemesterId = null;
+
+            // Apply any remote update that arrived while panel was open
+            if (pendingRemoteUpdate) {
+                const update = pendingRemoteUpdate;
+                pendingRemoteUpdate = null;
+                applyRemoteData(update);
+                return; // applyRemoteData calls renderPage
+            }
+
+            if (currentPage === 'semesters') renderPage();
+        }
+
+        // ============ DATA UPDATES (NO RE-RENDER) ============
+        function updateSemesterName(semId, value) {
+            const sem = state.semesters.find(s => s.id === semId);
+            if (sem) {
+                sem.name = value;
+                debouncedSave();
+            }
+        }
+
+        function updateCourseField(field, value) {
+            const semester = state.semesters.find(s => s.id === openSemesterId);
+            const course = semester?.courses?.find(c => c.id === openCourseId);
+            if (course) {
+                course[field] = value;
+                debouncedSave();
+                
+                // Update panel display without re-render
+                if (field === 'credits') {
+                    updatePanelDisplay(course);
+                }
+            }
+        }
+
+        function updateComponent(compId, field, value) {
+            const semester = state.semesters.find(s => s.id === openSemesterId);
+            const course = semester?.courses?.find(c => c.id === openCourseId);
+            const component = course?.components?.find(c => c.id === compId);
+            
+            if (component) {
+                if (field === 'mark') {
+                    component.mark = value === '' ? null : parseFloat(value);
+                } else if (field === 'weight') {
+                    component.weight = value === '' ? 0 : parseFloat(value);
+                } else {
+                    component[field] = value;
+                }
+                
+                debouncedSave();
+                
+                // Update only the display elements, not inputs
+                updatePanelDisplay(course);
+            }
+        }
+
+        function updatePanelDisplay(course) {
+            const result = calculateCourseMark(course);
+            const gradeInfo = getGradeInfo(result.mark);
+            const isComplete = result.total > 0 && result.completed >= result.total;
+            const weightStatus = result.total === 100 ? 'valid' : result.total > 100 ? 'over' : 'under';
+            
+            // Update grade display
+            const gradeEl = document.querySelector('[data-panel-grade]');
+            if (gradeEl) {
+                gradeEl.textContent = gradeInfo.grade;
+                gradeEl.className = `text-5xl font-bold ${gradeInfo.class.replace('background', '')}`;
+            }
+            
+            // Update mark display
+            const markEl = document.querySelector('[data-panel-mark]');
+            if (markEl) {
+                markEl.textContent = result.mark !== null ? result.mark.toFixed(1) + '%' : 'No marks';
+            }
+            
+            // Update predicted
+            const predictedEl = document.querySelector('[data-panel-predicted]');
+            if (predictedEl) {
+                if (!isComplete && result.predicted !== null) {
+                    predictedEl.textContent = `📊 Predicted final: ${result.predicted.toFixed(1)}% (if maintaining current performance)`;
+                    predictedEl.style.display = 'block';
+                } else {
+                    predictedEl.style.display = 'none';
+                }
+            }
+            
+            // Update weight status
+            const weightEl = document.querySelector('[data-weight-status]');
+            if (weightEl) {
+                if (weightStatus === 'valid') {
+                    weightEl.innerHTML = '<span class="text-green-500 font-medium">✓ 100%</span>';
+                } else if (weightStatus === 'over') {
+                    weightEl.innerHTML = `<span class="text-red-500 font-medium">⚠ ${result.total}% (over)</span>`;
+                } else {
+                    weightEl.innerHTML = `<span class="text-amber-500 font-medium">${result.total}% / 100%</span>`;
+                }
+            }
+            
+            // Update status
+            const statusEl = document.querySelector('[data-panel-status]');
+            if (statusEl) {
+                if (isComplete) {
+                    statusEl.innerHTML = '<span class="px-3 py-1 bg-green-100 dark:bg-green-900/30 text-green-600 dark:text-green-400 rounded-full text-sm">✓ Complete</span>';
+                } else {
+                    const pct = result.total > 0 ? Math.round((result.completed / result.total) * 100) : 0;
+                    statusEl.innerHTML = `<span class="px-3 py-1 bg-amber-100 dark:bg-amber-900/30 text-amber-600 dark:text-amber-400 rounded-full text-sm">${pct}% Complete</span>`;
+                }
+            }
+        }
+
+        // ============ ADD/DELETE OPERATIONS ============
+        function addSemester() {
+            const newSem = {
+                id: 'sem_' + Date.now(),
+                name: `Semester ${state.semesters.length + 1}`,
+                courses: []
+            };
+            // Add to beginning so newest appears first
+            state.semesters.unshift(newSem);
+            syncToFirebase();
+            renderPage();
+            toast('Semester added!', 'success');
+        }
+
+        function deleteSemester(semId) {
+            if (confirm('Delete this semester and all its courses?')) {
+                state.semesters = state.semesters.filter(s => s.id !== semId);
+                syncToFirebase();
+                renderPage();
+                toast('Semester deleted', 'success');
+            }
+        }
+
+        function addCourse(semId) {
+            const sem = state.semesters.find(s => s.id === semId);
+            if (sem) {
+                const newCourse = {
+                    id: 'course_' + Date.now(),
+                    name: 'New Course',
+                    credits: 3,
+                    lecturer: '',
+                    notes: '',
+                    components: [
+                        { id: 'comp_' + Date.now() + '_1', name: 'Assignment', weight: 20, mark: null },
+                        { id: 'comp_' + Date.now() + '_2', name: 'Mid Exam', weight: 30, mark: null },
+                        { id: 'comp_' + Date.now() + '_3', name: 'Final Exam', weight: 50, mark: null }
+                    ]
+                };
+                sem.courses = sem.courses || [];
+                sem.courses.push(newCourse);
+                syncToFirebase();
+                renderPage();
+                
+                // Open the panel for the new course
+                setTimeout(() => openCoursePanel(semId, newCourse.id), 100);
+                toast('Course added!', 'success');
+            }
+        }
+
+        function deleteCourse(semId, courseId) {
+            const sem = state.semesters.find(s => s.id === semId);
+            if (sem) {
+                sem.courses = sem.courses.filter(c => c.id !== courseId);
+                syncToFirebase();
+                renderPage();
+                toast('Course deleted', 'success');
+            }
+        }
+
+        function addComponent() {
+            const semester = state.semesters.find(s => s.id === openSemesterId);
+            const course = semester?.courses?.find(c => c.id === openCourseId);
+            if (course) {
+                course.components = course.components || [];
+                course.components.push({
+                    id: 'comp_' + Date.now(),
+                    name: 'New Component',
+                    weight: 0,
+                    mark: null
+                });
+                syncToFirebase();
+                renderCoursePanel(course);
+                toast('Component added', 'success');
+            }
+        }
+
+        function deleteComponent(compId) {
+            const semester = state.semesters.find(s => s.id === openSemesterId);
+            const course = semester?.courses?.find(c => c.id === openCourseId);
+            if (course) {
+                course.components = course.components.filter(c => c.id !== compId);
+                syncToFirebase();
+                renderCoursePanel(course);
+                toast('Component deleted', 'success');
+            }
+        }
+
+        // ============ ANALYTICS ============
+        function renderAnalytics(container) {
+            // Collect all courses across all semesters
+            const allCourses = [];
+            for (const sem of state.semesters) {
+                for (const course of (sem.courses || [])) {
+                    allCourses.push({ ...course, semName: sem.name });
+                }
+            }
+
+            const hasCourses = allCourses.length > 0;
+
+            if (!hasCourses) {
+                container.innerHTML = `
+                    <h2 class="text-2xl font-bold mb-6">Analytics</h2>
+                    <div class="card rounded-2xl p-12 text-center">
+                        <div class="text-6xl mb-4">📊</div>
+                        <h3 class="text-xl font-semibold mb-2">No Data Yet</h3>
+                        <p style="color: var(--text-muted)">Add semesters and courses to see analytics</p>
+                    </div>`;
+                return;
+            }
+
+            // ── Pre-compute stats ──────────────────────────────────────────
+            const coursesWithMarks = allCourses.filter(c => calculateCourseMark(c).mark !== null);
+            const cgpa = calculateCGPA();
+
+            // Completion rate: total completed weight / total possible weight across all courses
+            let totalCompletedWeight = 0, totalPossibleWeight = 0;
+            for (const c of allCourses) {
+                const r = calculateCourseMark(c);
+                totalCompletedWeight += r.completed;
+                totalPossibleWeight  += r.total;
+            }
+            const completionRate = totalPossibleWeight > 0
+                ? Math.round((totalCompletedWeight / totalPossibleWeight) * 100) : 0;
+
+            // Total assessments graded
+            let gradedCount = 0, totalCount = 0;
+            for (const c of allCourses) {
+                for (const comp of (c.components || [])) {
+                    totalCount++;
+                    if (comp.mark !== null && comp.mark !== undefined && comp.mark !== '') gradedCount++;
+                }
+            }
+
+            // At-risk: courses where current mark < target grade min
+            const targetScale = state.gradingScale.find(s => s.grade === state.targetGrade);
+            const targetMin   = targetScale ? targetScale.min : 75;
+            const atRisk = coursesWithMarks.filter(c => {
+                const r = calculateCourseMark(c);
+                return r.mark !== null && r.mark < targetMin;
+            });
+
+            // Best single component mark
+            let bestCompMark = 0, bestCompName = '-', bestCompCourse = '';
+            for (const c of allCourses) {
+                for (const comp of (c.components || [])) {
+                    if (comp.mark !== null && comp.mark !== undefined && comp.mark !== '') {
+                        const m = parseFloat(comp.mark);
+                        if (m > bestCompMark) { bestCompMark = m; bestCompName = comp.name; bestCompCourse = c.name; }
+                    }
+                }
+            }
+
+            // Assessment type aggregation
+            const typeMap = {};
+            for (const c of allCourses) {
+                for (const comp of (c.components || [])) {
+                    if (comp.mark !== null && comp.mark !== undefined && comp.mark !== '') {
+                        const t = comp.name.trim();
+                        if (!typeMap[t]) typeMap[t] = { sum: 0, count: 0 };
+                        typeMap[t].sum   += parseFloat(comp.mark);
+                        typeMap[t].count += 1;
+                    }
+                }
+            }
+            // Also group by category keyword
+            const catMap = {};
+            const categorise = name => {
+                const n = name.toLowerCase();
+                if (n.includes('assign'))    return 'Assignment';
+                if (n.includes('mid'))       return 'Mid Exam';
+                if (n.includes('final'))     return 'Final Exam';
+                if (n.includes('practical') || n.includes('lab')) return 'Practical';
+                if (n.includes('project'))   return 'Project';
+                if (n.includes('present'))   return 'Presentation';
+                if (n.includes('quiz') || n.includes('spot') || n.includes('weekly')) return 'Quiz / Spot Test';
+                return 'Other';
+            };
+            for (const c of allCourses) {
+                for (const comp of (c.components || [])) {
+                    if (comp.mark !== null && comp.mark !== undefined && comp.mark !== '') {
+                        const cat = categorise(comp.name);
+                        if (!catMap[cat]) catMap[cat] = { sum: 0, count: 0 };
+                        catMap[cat].sum   += parseFloat(comp.mark);
+                        catMap[cat].count += 1;
+                    }
+                }
+            }
+
+            // Target grade needed rows (courses with remaining components)
+            const neededRows = allCourses.map(c => {
+                const req = calculateRequiredMark(c, state.targetGrade);
+                if (!req) return null;
+                return { course: c, needed: req.needed, remaining: req.remainingWeight };
+            }).filter(Boolean);
+
+            // Credit-weight table
+            const creditRows = allCourses.map(c => {
+                const r  = calculateCourseMark(c);
+                const gi = getGradeInfo(r.mark);
+                const credits = parseFloat(c.credits) || 0;
+                return { name: c.name, credits, mark: r.mark, grade: gi.grade, gradeClass: gi.class, gpaPoints: gi.gpa, contribution: r.mark !== null ? (gi.gpa * credits).toFixed(2) : '-' };
+            });
+
+            // ── Render HTML ────────────────────────────────────────────────
+            container.innerHTML = `
+                <h2 class="text-2xl font-bold mb-6">Analytics</h2>
+
+                <!-- KPI Cards -->
+                <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-6">
+                    <div class="card rounded-2xl p-4 sm:p-5">
+                        <div class="text-xs sm:text-sm mb-1" style="color:var(--text-muted)">Cumulative GPA</div>
+                        <div class="text-2xl sm:text-3xl font-bold text-indigo-500">${cgpa.toFixed(2)}</div>
+                        <div class="text-xs mt-1" style="color:var(--text-muted)">out of 4.00</div>
+                    </div>
+                    <div class="card rounded-2xl p-4 sm:p-5">
+                        <div class="text-xs sm:text-sm mb-1" style="color:var(--text-muted)">Overall Completion</div>
+                        <div class="text-2xl sm:text-3xl font-bold text-purple-500">${completionRate}%</div>
+                        <div class="text-xs mt-1" style="color:var(--text-muted)">${gradedCount} of ${totalCount} assessments</div>
+                    </div>
+                    <div class="card rounded-2xl p-4 sm:p-5">
+                        <div class="text-xs sm:text-sm mb-1" style="color:var(--text-muted)">At-Risk Courses</div>
+                        <div class="text-2xl sm:text-3xl font-bold ${atRisk.length > 0 ? 'text-red-500' : 'text-green-500'}">${atRisk.length}</div>
+                        <div class="text-xs mt-1" style="color:var(--text-muted)">below ${state.targetGrade} (${targetMin}%)</div>
+                    </div>
+                    <div class="card rounded-2xl p-4 sm:p-5">
+                        <div class="text-xs sm:text-sm mb-1" style="color:var(--text-muted)">Top Assessment</div>
+                        <div class="text-2xl sm:text-3xl font-bold text-green-500">${bestCompMark > 0 ? bestCompMark + '%' : '-'}</div>
+                        <div class="text-xs mt-1 truncate" style="color:var(--text-muted)">${bestCompName !== '-' ? bestCompName : 'No marks yet'}</div>
+                    </div>
+                </div>
+
+                <!-- Row 2: Course Performance + Completion -->
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6 mb-6">
+                    <div class="card rounded-2xl p-5">
+                        <h3 class="font-semibold mb-1">Course Performance</h3>
+                        <p class="text-xs mb-4" style="color:var(--text-muted)">Current mark per course · dashed line = target (${state.targetGrade})</p>
+                        <canvas id="coursePerformanceChart"></canvas>
+                    </div>
+                    <div class="card rounded-2xl p-5">
+                        <h3 class="font-semibold mb-1">Assessment Completion</h3>
+                        <p class="text-xs mb-4" style="color:var(--text-muted)">Graded weight vs remaining per course</p>
+                        <canvas id="completionChart"></canvas>
+                    </div>
+                </div>
+
+                <!-- Row 3: Assessment Category + GPA Trend -->
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6 mb-6">
+                    <div class="card rounded-2xl p-5">
+                        <h3 class="font-semibold mb-1">Performance by Assessment Type</h3>
+                        <p class="text-xs mb-4" style="color:var(--text-muted)">Average mark grouped by assessment category</p>
+                        <canvas id="categoryChart"></canvas>
+                    </div>
+                    <div class="card rounded-2xl p-5">
+                        <h3 class="font-semibold mb-1">GPA by Semester</h3>
+                        <p class="text-xs mb-4" style="color:var(--text-muted)">Semester GPA trend across your academic journey</p>
+                        <canvas id="gpaTrendChart"></canvas>
+                    </div>
+                </div>
+
+                <!-- Row 4: Target Grade Needed -->
+                ${neededRows.length > 0 ? `
+                <div class="card rounded-2xl p-5 mb-6">
+                    <h3 class="font-semibold mb-1">What You Need for <span class="px-2 py-0.5 rounded-lg text-sm ${getGradeInfo(targetMin).class}">${state.targetGrade}</span></h3>
+                    <p class="text-xs mb-4" style="color:var(--text-muted)">Required average on remaining assessments to hit your target grade</p>
+                    <div class="space-y-3">
+                        ${neededRows.map(row => {
+                            const impossible = row.needed > 100;
+                            const achieved   = row.needed <= 0;
+                            const pct        = Math.min(row.needed, 100);
+                            const barColor   = impossible ? '#ef4444' : achieved ? '#10b981' : row.needed <= 75 ? '#10b981' : row.needed <= 90 ? '#f59e0b' : '#ef4444';
+                            const shortName  = row.course.name.replace(/^CSCI\s*\d+\s*-\s*/i, '').trim();
+                            return `
+                            <div>
+                                <div class="flex items-center justify-between mb-1 gap-2">
+                                    <span class="text-sm font-medium truncate flex-1">${shortName}</span>
+                                    <span class="text-sm font-bold flex-shrink-0 ${impossible ? 'text-red-500' : achieved ? 'text-green-500' : ''}" style="min-width:60px;text-align:right">
+                                        ${achieved ? '✓ Done' : impossible ? '✗ Can\'t' : row.needed.toFixed(1) + '% avg'}
+                                    </span>
+                                </div>
+                                <div class="h-2 rounded-full overflow-hidden" style="background:var(--bg-tertiary)">
+                                    <div class="h-full rounded-full transition-all" style="width:${pct}%;background:${barColor}"></div>
+                                </div>
+                                <div class="text-xs mt-0.5" style="color:var(--text-muted)">${row.remaining}% weight remaining</div>
+                            </div>`;
+                        }).join('')}
+                    </div>
+                </div>` : ''}
+
+                <!-- Row 5: Credit Impact Table + Grade Distribution -->
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6 mb-6">
+                    <div class="card rounded-2xl p-5">
+                        <h3 class="font-semibold mb-1">Credit-Weight GPA Impact</h3>
+                        <p class="text-xs mb-4" style="color:var(--text-muted)">How each course contributes to your CGPA</p>
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-sm">
+                                <thead>
+                                    <tr style="color:var(--text-muted)">
+                                        <th class="text-left pb-2 font-medium">Course</th>
+                                        <th class="text-center pb-2 font-medium">Cr</th>
+                                        <th class="text-center pb-2 font-medium">Grade</th>
+                                        <th class="text-center pb-2 font-medium">GPA Pts</th>
+                                        <th class="text-center pb-2 font-medium">Contributes</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    ${creditRows.map(row => `
+                                    <tr style="border-top:1px solid var(--border-color)">
+                                        <td class="py-2 pr-2 max-w-0" style="max-width:140px">
+                                            <div class="truncate text-xs font-medium">${row.name.replace(/^CSCI\s*\d+\s*-\s*/i,'')}</div>
+                                        </td>
+                                        <td class="py-2 text-center font-medium">${row.credits}</td>
+                                        <td class="py-2 text-center">
+                                            ${row.mark !== null ? `<span class="px-2 py-0.5 rounded-lg text-xs font-bold ${row.gradeClass}">${row.grade}</span>` : '<span style="color:var(--text-muted)">-</span>'}
+                                        </td>
+                                        <td class="py-2 text-center">${row.mark !== null ? row.gpaPoints.toFixed(1) : '-'}</td>
+                                        <td class="py-2 text-center font-semibold ${row.mark !== null ? 'text-indigo-500' : ''}">${row.contribution}</td>
+                                    </tr>`).join('')}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                    <div class="card rounded-2xl p-5">
+                        <h3 class="font-semibold mb-1">Grade Distribution</h3>
+                        <p class="text-xs mb-4" style="color:var(--text-muted)">Count of courses at each grade level</p>
+                        <canvas id="gradesChart"></canvas>
+                    </div>
+                </div>
+            `;
+
+            setTimeout(initCharts, 100);
+        }
+
+        function initCharts() {
+            Object.values(charts).forEach(chart => chart?.destroy());
+            charts = {};
+
+            const isDark = state.darkMode;
+            const gridColor   = isDark ? 'rgba(255,255,255,0.07)' : 'rgba(0,0,0,0.06)';
+            const tickColor   = isDark ? '#94a3b8' : '#64748b';
+            const baseOpts = {
+                responsive: true,
+                plugins: { legend: { display: false } },
+                scales: {
+                    x: { grid: { color: gridColor }, ticks: { color: tickColor } },
+                    y: { grid: { color: gridColor }, ticks: { color: tickColor } }
+                }
+            };
+
+            const allCourses = [];
+            for (const sem of state.semesters) {
+                for (const c of (sem.courses || [])) allCourses.push(c);
+            }
+
+            // ── 1. Course Performance (horizontal bar) ───────────────────
+            const cpCtx = document.getElementById('coursePerformanceChart')?.getContext('2d');
+            if (cpCtx) {
+                const labels = allCourses.map(c => c.name.replace(/^CSCI\s*\d+\s*-\s*/i,'').trim());
+                const marks  = allCourses.map(c => { const r = calculateCourseMark(c); return r.mark !== null ? parseFloat(r.mark.toFixed(1)) : null; });
+                const colors = allCourses.map(c => {
+                    const r = calculateCourseMark(c);
+                    if (r.mark === null) return 'rgba(148,163,184,0.4)';
+                    const gi = getGradeInfo(r.mark);
+                    if (gi.class === 'grade-a') return 'rgba(16,185,129,0.75)';
+                    if (gi.class === 'grade-b') return 'rgba(59,130,246,0.75)';
+                    if (gi.class === 'grade-c') return 'rgba(245,158,11,0.75)';
+                    return 'rgba(239,68,68,0.75)';
+                });
+                const targetScale = state.gradingScale.find(s => s.grade === state.targetGrade);
+                const targetMin   = targetScale ? targetScale.min : 75;
+                charts.coursePerf = new Chart(cpCtx, {
+                    type: 'bar',
+                    data: {
+                        labels,
+                        datasets: [{
+                            label: 'Current Mark %',
+                            data: marks,
+                            backgroundColor: colors,
+                            borderRadius: 6,
+                            borderSkipped: false
+                        }]
+                    },
+                    options: {
+                        indexAxis: 'y',
+                        responsive: true,
+                        plugins: {
+                            legend: { display: false },
+                            annotation: {},
+                            tooltip: { callbacks: { label: ctx => ctx.raw !== null ? ctx.raw + '%' : 'No marks yet' } }
+                        },
+                        scales: {
+                            x: { min: 0, max: 100, grid: { color: gridColor }, ticks: { color: tickColor, callback: v => v + '%' },
+                                afterDataLimits(axis) {
+                                    // Draw target line via plugin — handled below via annotation-like approach
+                                }
+                            },
+                            y: { grid: { display: false }, ticks: { color: tickColor } }
+                        }
+                    },
+                    plugins: [{
+                        id: 'targetLine',
+                        afterDraw(chart) {
+                            const ctx = chart.ctx;
+                            const xScale = chart.scales.x;
+                            const yScale = chart.scales.y;
+                            const xPos = xScale.getPixelForValue(targetMin);
+                            ctx.save();
+                            ctx.beginPath();
+                            ctx.strokeStyle = isDark ? 'rgba(99,102,241,0.8)' : 'rgba(99,102,241,0.9)';
+                            ctx.lineWidth = 2;
+                            ctx.setLineDash([5,4]);
+                            ctx.moveTo(xPos, yScale.top);
+                            ctx.lineTo(xPos, yScale.bottom);
+                            ctx.stroke();
+                            ctx.setLineDash([]);
+                            ctx.fillStyle = isDark ? 'rgba(99,102,241,0.9)' : '#6366f1';
+                            ctx.font = '11px Inter, sans-serif';
+                            ctx.fillText(state.targetGrade, xPos + 4, yScale.top + 14);
+                            ctx.restore();
+                        }
+                    }]
+                });
+            }
+
+            // ── 2. Assessment Completion (stacked horizontal bar) ────────
+            const compCtx = document.getElementById('completionChart')?.getContext('2d');
+            if (compCtx) {
+                const labels    = allCourses.map(c => c.name.replace(/^CSCI\s*\d+\s*-\s*/i,'').trim());
+                const completed = allCourses.map(c => calculateCourseMark(c).completed);
+                const remaining = allCourses.map(c => { const r = calculateCourseMark(c); return Math.max(0, r.total - r.completed); });
+                charts.completion = new Chart(compCtx, {
+                    type: 'bar',
+                    data: {
+                        labels,
+                        datasets: [
+                            { label: 'Graded', data: completed, backgroundColor: 'rgba(99,102,241,0.75)', borderRadius: 4, borderSkipped: false },
+                            { label: 'Remaining', data: remaining, backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.07)', borderRadius: 4, borderSkipped: false }
+                        ]
+                    },
+                    options: {
+                        indexAxis: 'y',
+                        responsive: true,
+                        plugins: {
+                            legend: { display: true, position: 'bottom', labels: { color: tickColor, boxWidth: 12, padding: 12 } },
+                            tooltip: { callbacks: { label: ctx => ctx.dataset.label + ': ' + ctx.raw + '% weight' } }
+                        },
+                        scales: {
+                            x: { stacked: true, min: 0, max: 100, grid: { color: gridColor }, ticks: { color: tickColor, callback: v => v + '%' } },
+                            y: { stacked: true, grid: { display: false }, ticks: { color: tickColor } }
+                        }
+                    }
+                });
+            }
+
+            // ── 3. Assessment Category Performance (bar) ─────────────────
+            const catCtx = document.getElementById('categoryChart')?.getContext('2d');
+            if (catCtx) {
+                const categorise = name => {
+                    const n = name.toLowerCase();
+                    if (n.includes('assign'))    return 'Assignment';
+                    if (n.includes('mid'))       return 'Mid Exam';
+                    if (n.includes('final'))     return 'Final Exam';
+                    if (n.includes('practical') || n.includes('lab')) return 'Practical';
+                    if (n.includes('project'))   return 'Project';
+                    if (n.includes('present'))   return 'Presentation';
+                    if (n.includes('quiz') || n.includes('spot') || n.includes('weekly')) return 'Quiz / Spot';
+                    return 'Other';
+                };
+                const catMap = {};
+                for (const c of allCourses) {
+                    for (const comp of (c.components || [])) {
+                        if (comp.mark !== null && comp.mark !== undefined && comp.mark !== '') {
+                            const cat = categorise(comp.name);
+                            if (!catMap[cat]) catMap[cat] = { sum: 0, count: 0 };
+                            catMap[cat].sum += parseFloat(comp.mark);
+                            catMap[cat].count++;
+                        }
+                    }
+                }
+                const catLabels = Object.keys(catMap);
+                const catAvgs   = catLabels.map(k => parseFloat((catMap[k].sum / catMap[k].count).toFixed(1)));
+                const catCounts = catLabels.map(k => catMap[k].count);
+                const catColors = catAvgs.map(v => v >= 85 ? 'rgba(16,185,129,0.75)' : v >= 75 ? 'rgba(59,130,246,0.75)' : v >= 65 ? 'rgba(99,102,241,0.75)' : 'rgba(245,158,11,0.75)');
+                charts.category = new Chart(catCtx, {
+                    type: 'bar',
+                    data: {
+                        labels: catLabels,
+                        datasets: [{
+                            label: 'Avg Mark %',
+                            data: catAvgs,
+                            backgroundColor: catColors,
+                            borderRadius: 6,
+                            borderSkipped: false
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        plugins: {
+                            legend: { display: false },
+                            tooltip: {
+                                callbacks: {
+                                    label: ctx => `Avg: ${ctx.raw}%`,
+                                    afterLabel: ctx => `Assessments: ${catCounts[ctx.dataIndex]}`
+                                }
+                            }
+                        },
+                        scales: {
+                            x: { grid: { display: false }, ticks: { color: tickColor } },
+                            y: { min: 0, max: 100, grid: { color: gridColor }, ticks: { color: tickColor, callback: v => v + '%' } }
+                        }
+                    }
+                });
+            }
+
+            // ── 4. GPA Trend ─────────────────────────────────────────────
+            const gpaCtx = document.getElementById('gpaTrendChart')?.getContext('2d');
+            if (gpaCtx) {
+                const sems    = [...state.semesters].reverse().filter(s => (s.courses||[]).length > 0);
+                const labels  = sems.map(s => s.name);
+                const gpaData = sems.map(s => parseFloat(calculateSemesterGPA(s).gpa.toFixed(2)));
+                charts.gpaTrend = new Chart(gpaCtx, {
+                    type: 'line',
+                    data: {
+                        labels,
+                        datasets: [{
+                            label: 'GPA',
+                            data: gpaData,
+                            borderColor: '#6366f1',
+                            backgroundColor: 'rgba(99,102,241,0.1)',
+                            fill: true,
+                            tension: 0.4,
+                            pointBackgroundColor: '#6366f1',
+                            pointRadius: 5
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        plugins: {
+                            legend: { display: false },
+                            tooltip: { callbacks: { label: ctx => 'GPA: ' + ctx.raw } }
+                        },
+                        scales: {
+                            x: { grid: { color: gridColor }, ticks: { color: tickColor } },
+                            y: { min: 0, max: 4, grid: { color: gridColor }, ticks: { color: tickColor, stepSize: 1 } }
+                        }
+                    }
+                });
+            }
+
+            // ── 5. Grade Distribution ────────────────────────────────────
+            const gradesCtx = document.getElementById('gradesChart')?.getContext('2d');
+            if (gradesCtx) {
+                const gradeCounts = {};
+                for (const s of state.gradingScale) gradeCounts[s.grade] = 0;
+                for (const c of allCourses) {
+                    const r = calculateCourseMark(c);
+                    if (r.mark !== null) {
+                        const grade = getGradeInfo(r.mark).grade;
+                        if (gradeCounts[grade] !== undefined) gradeCounts[grade]++;
+                    }
+                }
+                // Only show grades that exist in scale (filter zero-count grades to keep chart clean — keep if any > 0)
+                const nonZeroGrades = Object.keys(gradeCounts).filter(g => gradeCounts[g] > 0);
+                const allGrades = nonZeroGrades.length > 0 ? Object.keys(gradeCounts) : Object.keys(gradeCounts);
+                const gradeColorMap = g => {
+                    const gi = getGradeInfo(state.gradingScale.find(s=>s.grade===g)?.min ?? 0);
+                    if (gi.class === 'grade-a') return 'rgba(16,185,129,0.75)';
+                    if (gi.class === 'grade-b') return 'rgba(59,130,246,0.75)';
+                    if (gi.class === 'grade-c') return 'rgba(245,158,11,0.75)';
+                    return 'rgba(239,68,68,0.55)';
+                };
+                charts.grades = new Chart(gradesCtx, {
+                    type: 'bar',
+                    data: {
+                        labels: allGrades,
+                        datasets: [{
+                            label: 'Courses',
+                            data: allGrades.map(g => gradeCounts[g]),
+                            backgroundColor: allGrades.map(gradeColorMap),
+                            borderRadius: 5,
+                            borderSkipped: false
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        plugins: {
+                            legend: { display: false },
+                            tooltip: { callbacks: { label: ctx => ctx.raw + ' course(s)' } }
+                        },
+                        scales: {
+                            x: { grid: { display: false }, ticks: { color: tickColor } },
+                            y: { min: 0, ticks: { stepSize: 1, color: tickColor }, grid: { color: gridColor } }
+                        }
+                    }
+                });
+            }
+        }
+
+        // ============ PREDICTOR ============
+        function renderPredictor(container) {
+            const allCourses = [];
+            for (const sem of state.semesters) {
+                for (const course of (sem.courses || [])) {
+                    if ((course.components || []).length > 0) {
+                        allCourses.push({ ...course, semName: sem.name, semId: sem.id });
+                    }
+                }
+            }
+            const noCourses = allCourses.length === 0;
+
+            container.innerHTML = `
+                <!-- Page header -->
+                <div class="flex items-center justify-between mb-3 gap-2">
+                    <div class="min-w-0">
+                        <h2 class="text-xl sm:text-2xl font-bold">GPA Predictor</h2>
+                        <p class="text-xs sm:text-sm mt-0.5 hidden sm:block" style="color:var(--text-muted)">Click a course to expand. Drag sliders to set marks — CGPA updates instantly.</p>
+                    </div>
+                    <button onclick="resetPredictorSliders()" class="flex-shrink-0 px-3 py-2 rounded-xl text-sm font-medium border transition hover:opacity-80" style="border-color:var(--border-color);color:var(--text-secondary)">
+                        Reset All
+                    </button>
+                </div>
+
+                ${noCourses ? `
+                    <div class="card rounded-2xl p-12 text-center mt-4">
+                        <div class="text-6xl mb-4">🎯</div>
+                        <h3 class="text-xl font-semibold mb-2">No courses yet</h3>
+                        <p style="color:var(--text-muted)">Add semesters and courses to use the predictor</p>
+                    </div>
+                ` : `
+                    <!-- Sticky CGPA bar -->
+                    <div class="sticky top-14 z-20 card rounded-2xl mb-4" style="padding:10px 12px">
+                        <div class="grid grid-cols-3 gap-2 text-center">
+                            <div>
+                                <div class="text-xs" style="color:var(--text-muted)">Current</div>
+                                <div class="text-xl sm:text-2xl font-bold tabular-nums mt-0.5">${calculateCGPA().toFixed(2)}</div>
+                            </div>
+                            <div class="rounded-xl py-1 px-2 bg-gradient-to-br from-indigo-500 to-purple-600 text-white">
+                                <div class="text-xs opacity-80">Predicted</div>
+                                <div id="predictedCGPA" class="text-xl sm:text-2xl font-bold tabular-nums mt-0.5">${calculateCGPA().toFixed(2)}</div>
+                            </div>
+                            <div>
+                                <div class="text-xs" style="color:var(--text-muted)">Change</div>
+                                <div id="cgpaChange" class="text-xl sm:text-2xl font-bold tabular-nums mt-0.5">0.00</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Course cards -->
+                    <div class="space-y-3">
+                        ${allCourses.map((course, courseIdx) => {
+                            const currentResult = calculateCourseMark(course);
+                            const currentMark   = currentResult.mark;
+                            const gi            = getGradeInfo(currentMark);
+                            const isFirst       = courseIdx === 0;
+
+                            const compsHtml = (course.components || []).map(comp => {
+                                const hasMark = comp.mark !== null && comp.mark !== undefined && comp.mark !== '';
+                                let initVal, isPredicted;
+                                if (hasMark) {
+                                    initVal     = parseFloat(comp.mark);
+                                    isPredicted = false;
+                                } else {
+                                    const req   = calculateRequiredMark(course, state.targetGrade);
+                                    initVal     = req && req.needed <= 100 ? Math.round(req.needed) : 0;
+                                    isPredicted = true;
+                                }
+                                initVal       = Math.max(0, Math.min(100, initVal));
+                                const compGi  = getGradeInfo(initVal);
+                                const color   = gradeColor(initVal);
+                                return `
+                                <div data-pred-comp-wrap="${course.id}-${comp.id}">
+                                    <!-- Row: name+weight | grade badge | value -->
+                                    <div style="display:grid;grid-template-columns:1fr 42px 32px;align-items:center;gap:6px;margin-bottom:6px;">
+                                        <div style="display:flex;align-items:center;gap:5px;min-width:0;">
+                                            <span class="text-sm font-medium" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${comp.name}</span>
+                                            <span class="text-xs flex-shrink-0" style="color:var(--text-muted);white-space:nowrap;">${comp.weight}%</span>
+                                            ${isPredicted ? `<span style="font-size:10px;padding:1px 4px;border-radius:4px;background:var(--bg-tertiary);color:var(--text-muted);flex-shrink:0;">~</span>` : ''}
+                                        </div>
+                                        <span id="pred-grade-${course.id}-${comp.id}"
+                                            style="display:block;text-align:center;font-size:11px;font-weight:700;border-radius:6px;padding:2px 0;"
+                                            class="${compGi.class}">${compGi.grade}</span>
+                                        <span id="pred-val-${course.id}-${comp.id}"
+                                            style="text-align:right;font-size:13px;font-weight:700;font-variant-numeric:tabular-nums;">${initVal}</span>
+                                    </div>
+                                    <input type="range"
+                                        class="pred-slider${isPredicted ? ' is-predicted' : ''}"
+                                        style="--val:${initVal}%;--slider-color:${color};width:100%;"
+                                        min="0" max="100" step="1"
+                                        value="${initVal}"
+                                        data-predict-course="${course.id}"
+                                        data-predict-comp="${comp.id}"
+                                        data-init-val="${initVal}"
+                                        data-is-predicted="${isPredicted}"
+                                        oninput="onSliderInput(this)">
+                                </div>`;
+                            }).join('<div style="height:14px"></div>');
+
+                            return `
+                            <div class="card rounded-2xl overflow-hidden">
+                                <!-- Course header button -->
+                                <button class="w-full text-left hover:opacity-90 transition"
+                                    style="display:grid;grid-template-columns:1fr auto auto auto;align-items:center;gap:8px;padding:12px 14px;"
+                                    onclick="togglePredCourse('${course.id}')"
+                                    id="pred-hdr-${course.id}">
+                                    <!-- Name + subtitle -->
+                                    <div style="min-width:0;">
+                                        <div class="font-semibold" style="font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${course.name}</div>
+                                        <div style="font-size:11px;margin-top:2px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${course.semName} · ${course.credits || '-'} cr</div>
+                                    </div>
+                                    <!-- Mark -->
+                                    <div style="font-weight:700;font-size:13px;font-variant-numeric:tabular-nums;text-align:right;min-width:44px;" id="pred-course-mark-${course.id}">
+                                        ${currentMark !== null ? currentMark.toFixed(1) + '%' : '-'}
+                                    </div>
+                                    <!-- Grade badge -->
+                                    <span id="pred-course-grade-${course.id}"
+                                        style="display:inline-block;width:46px;text-align:center;font-size:12px;font-weight:700;border-radius:10px;padding:3px 0;flex-shrink:0;"
+                                        class="${gi.class}">${gi.grade}</span>
+                                    <!-- Chevron -->
+                                    <svg class="pred-chevron ${isFirst ? 'open' : ''}" style="width:16px;height:16px;flex-shrink:0;" fill="none" stroke="currentColor" viewBox="0 0 24 24" style="color:var(--text-muted)">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/>
+                                    </svg>
+                                </button>
+                                <!-- Collapsible body -->
+                                <div class="pred-course-body ${isFirst ? 'open' : ''}" id="pred-body-${course.id}"
+                                    style="border-top:1px solid var(--border-color);">
+                                    <div style="padding:14px 14px 16px;">
+                                        ${compsHtml}
+                                    </div>
+                                </div>
+                            </div>`;
+                        }).join('')}
+                    </div>
+                `}
+            `;
+
+            // After render: update every course header mark to reflect slider values,
+            // but keep Predicted CGPA = Current CGPA and Change = 0.00 until user
+            // actually drags a slider (pre-filled integer slider values cause rounding
+            // artifacts if calculatePrediction() is called here).
+            if (!noCourses) {
+                setTimeout(() => {
+                    allCourses.forEach(course => updatePredictedCourseMark(course.id));
+                }, 0);
+            }
+        }
+
+        function togglePredCourse(courseId) {
+            const body    = document.getElementById('pred-body-' + courseId);
+            const chevron = document.querySelector('#pred-hdr-' + courseId + ' .pred-chevron');
+            if (!body) return;
+            const isOpen = body.classList.toggle('open');
+            if (chevron) chevron.classList.toggle('open', isOpen);
+        }
+
+        function onSliderInput(slider) {
+            const courseId = slider.dataset.predictCourse;
+            const compId   = slider.dataset.predictComp;
+            const val      = parseInt(slider.value, 10);
+
+            // Once user drags, it's no longer just a prediction
+            slider.classList.remove('is-predicted');
+            slider.dataset.isPredicted = 'false';
+
+            // Update track fill and thumb colour to match grade
+            const color = gradeColor(val);
+            slider.style.setProperty('--val', val + '%');
+            slider.style.setProperty('--slider-color', color);
+
+            // Update value label
+            const valEl = document.getElementById('pred-val-' + courseId + '-' + compId);
+            if (valEl) valEl.textContent = val;
+
+            // Update grade badge
+            const gi      = getGradeInfo(val);
+            const gradeEl = document.getElementById('pred-grade-' + courseId + '-' + compId);
+            if (gradeEl) {
+                gradeEl.textContent = gi.grade;
+                gradeEl.className   = gi.class;
+                gradeEl.style.cssText = 'display:block;text-align:center;font-size:11px;font-weight:700;border-radius:6px;padding:2px 0;';
+            }
+
+            updatePredictedCourseMark(courseId);
+            calculatePrediction();
+        }
+
+        function updatePredictedCourseMark(courseId) {
+            // Build a virtual course with slider values applied
+            let weightedSum = 0, completedWeight = 0;
+            document.querySelectorAll('[data-predict-course="' + courseId + '"]').forEach(slider => {
+                const w   = getPredictorCompWeight(courseId, slider.dataset.predictComp);
+                const val = parseInt(slider.value, 10);
+                weightedSum    += val * w / 100;
+                completedWeight += w;
+            });
+
+            const mark    = completedWeight > 0 ? (weightedSum / completedWeight) * 100 : null;
+            const markEl  = document.getElementById('pred-course-mark-' + courseId);
+            const gradeEl = document.getElementById('pred-course-grade-' + courseId);
+
+            if (markEl)  markEl.textContent  = mark !== null ? mark.toFixed(1) + '%' : '-';
+            if (gradeEl) {
+                const gi = getGradeInfo(mark);
+                gradeEl.textContent = gi.grade;
+                gradeEl.className   = gi.class;
+                gradeEl.style.cssText = 'display:inline-block;width:46px;text-align:center;font-size:12px;font-weight:700;border-radius:10px;padding:3px 0;flex-shrink:0;';
+            }
+        }
+
+        // Cache of comp weights looked up from state
+        function getPredictorCompWeight(courseId, compId) {
+            for (const sem of state.semesters) {
+                const course = (sem.courses || []).find(c => c.id === courseId);
+                if (course) {
+                    const comp = (course.components || []).find(c => c.id === compId);
+                    if (comp) return comp.weight || 0;
+                }
+            }
+            return 0;
+        }
+
+        function resetPredictorSliders() {
+            document.querySelectorAll('.pred-slider').forEach(slider => {
+                const init        = parseFloat(slider.dataset.initVal) || 0;
+                const wasPredicted = slider.dataset.isPredicted === 'true';
+                slider.value = init;
+                slider.style.setProperty('--val', init + '%');
+                slider.style.setProperty('--slider-color', gradeColor(init));
+                slider.dataset.isPredicted = String(wasPredicted);
+                if (wasPredicted) slider.classList.add('is-predicted');
+                else              slider.classList.remove('is-predicted');
+                const courseId = slider.dataset.predictCourse;
+                const compId   = slider.dataset.predictComp;
+                const valEl    = document.getElementById('pred-val-' + courseId + '-' + compId);
+                if (valEl) valEl.textContent = init.toFixed(0);
+                const gi      = getGradeInfo(init);
+                const gradeEl = document.getElementById('pred-grade-' + courseId + '-' + compId);
+                if (gradeEl) {
+                    gradeEl.textContent = gi.grade;
+                    gradeEl.className   = gi.class;
+                    gradeEl.style.cssText = 'display:block;text-align:center;font-size:11px;font-weight:700;border-radius:6px;padding:2px 0;';
+                }
+            });
+            // Rebuild course marks and CGPA
+            const seen = new Set();
+            document.querySelectorAll('.pred-slider').forEach(s => {
+                if (!seen.has(s.dataset.predictCourse)) {
+                    seen.add(s.dataset.predictCourse);
+                    updatePredictedCourseMark(s.dataset.predictCourse);
+                }
+            });
+            // Reset Predicted back to Current (no user changes → 0.00 change)
+            const predEl = document.getElementById('predictedCGPA');
+            const chgEl  = document.getElementById('cgpaChange');
+            if (predEl) predEl.textContent = calculateCGPA().toFixed(2);
+            if (chgEl)  chgEl.textContent  = '0.00';
+        }
+
+        function exportPredictorTemplate() {
+            // Build a snapshot of all semesters with slider values applied as marks
+            const snapshot = JSON.parse(JSON.stringify(state.semesters));
+            document.querySelectorAll('.pred-slider').forEach(slider => {
+                const courseId = slider.dataset.predictCourse;
+                const compId   = slider.dataset.predictComp;
+                const val      = parseInt(slider.value, 10);
+                for (const sem of snapshot) {
+                    const course = (sem.courses || []).find(c => c.id === courseId);
+                    const comp   = (course?.components || []).find(c => c.id === compId);
+                    if (comp) comp.mark = val;
+                }
+            });
+            // Strip to template (fresh IDs, clear notes, keep marks from slider)
+            const templateSemesters = snapshot.map(sem => ({
+                ...sem,
+                id: 'sem_' + Math.random().toString(36).slice(2),
+                courses: (sem.courses || []).map(course => ({
+                    ...course,
+                    id: 'course_' + Math.random().toString(36).slice(2),
+                    notes: '',
+                    components: (course.components || []).map(comp => ({
+                        ...comp,
+                        id: 'comp_' + Math.random().toString(36).slice(2)
+                        // keep mark from slider
+                    }))
+                }))
+            }));
+            const template = { type: 'gradeflow_template', semesters: templateSemesters };
+            const blob = new Blob([JSON.stringify(template, null, 2)], { type: 'application/json' });
+            const url  = URL.createObjectURL(blob);
+            const a    = document.createElement('a');
+            a.href     = url;
+            a.download = 'gradeflow_predicted_' + new Date().toISOString().split('T')[0] + '.json';
+            a.click();
+            URL.revokeObjectURL(url);
+            toast('Predicted template exported!', 'success');
+        }
+        function setPredictorMark(courseId, compId, mark) {}
+        function onPredictorInput(input) {}
+        function updatePredictorGradeBadge(courseId, compId, mark) {}
+
+        function calculatePrediction() {
+            // Build a virtual state — only apply slider values the user has actually
+            // dragged (is-predicted === 'false'). Untouched predicted sliders stay null
+            // so they're treated identically to how calculateCGPA treats ungraded components.
+            const predictState = JSON.parse(JSON.stringify(state));
+
+            document.querySelectorAll('.pred-slider').forEach(slider => {
+                const isPredicted = slider.dataset.isPredicted === 'true';
+                if (isPredicted) return; // skip — user hasn't touched this, leave as original
+                const courseId = slider.dataset.predictCourse;
+                const compId   = slider.dataset.predictComp;
+                const value    = parseInt(slider.value, 10);
+                for (const sem of predictState.semesters) {
+                    const course = (sem.courses || []).find(c => c.id === courseId);
+                    const comp   = (course?.components || []).find(c => c.id === compId);
+                    if (comp) comp.mark = value;
+                }
+            });
+
+            // Compute predicted CGPA using the same logic as calculateCGPA/calculateCourseMark
+            let totalPoints = 0, totalCredits = 0;
+            for (const sem of predictState.semesters) {
+                for (const course of (sem.courses || [])) {
+                    const credits = parseFloat(course.credits) || 0;
+                    if (credits === 0) continue;
+                    // Use same formula as calculateCourseMark (only counts comps with marks)
+                    let weightedSum = 0, completedWeight = 0;
+                    for (const comp of (course.components || [])) {
+                        if (comp.mark !== null && comp.mark !== undefined && comp.mark !== '') {
+                            weightedSum    += (parseFloat(comp.mark) || 0) * (comp.weight || 0) / 100;
+                            completedWeight += (comp.weight || 0);
+                        }
+                    }
+                    if (completedWeight > 0) {
+                        const mark      = (weightedSum / completedWeight) * 100;
+                        const gradeInfo = getGradeInfo(mark);
+                        totalPoints  += gradeInfo.gpa * credits;
+                        totalCredits += credits;
+                    }
+                }
+            }
+
+            const predictedCGPA = totalCredits > 0 ? totalPoints / totalCredits : 0;
+            const currentCGPA   = calculateCGPA();
+            const change        = predictedCGPA - currentCGPA;
+
+            const predEl = document.getElementById('predictedCGPA');
+            const chgEl  = document.getElementById('cgpaChange');
+            if (predEl) predEl.textContent = predictedCGPA.toFixed(2);
+            if (chgEl) {
+                if (change > 0.001)       chgEl.innerHTML = '<span class="text-green-500">+' + change.toFixed(2) + '</span>';
+                else if (change < -0.001) chgEl.innerHTML = '<span class="text-red-500">'    + change.toFixed(2) + '</span>';
+                else                      chgEl.textContent = '0.00';
+            }
+        }
+
+        function calculateCourseMarkFromData(course) {
+            if (!course.components || course.components.length === 0) {
+                return { mark: null, completed: 0, total: 0 };
+            }
+            
+            let weightedSum = 0, totalWeight = 0, completedWeight = 0;
+            
+            for (const comp of course.components) {
+                totalWeight += (comp.weight || 0);
+                if (comp.mark !== null && comp.mark !== undefined && comp.mark !== '') {
+                    weightedSum += (parseFloat(comp.mark) || 0) * (comp.weight || 0) / 100;
+                    completedWeight += (comp.weight || 0);
+                }
+            }
+            
+            return { 
+                mark: completedWeight > 0 ? (weightedSum / completedWeight) * 100 : null, 
+                completed: completedWeight, 
+                total: totalWeight 
+            };
+        }
+
+        // ============ SETTINGS ============
+        function renderSettings(container) {
+            container.innerHTML = `
+                <h2 class="text-2xl font-bold mb-6">Settings</h2>
+                
+                <div class="space-y-6 max-w-2xl">
+                    <!-- Target Grade -->
+                    <div class="card rounded-2xl p-5">
+                        <h3 class="font-semibold mb-1">Target Grade</h3>
+                        <p class="text-sm mb-4" style="color: var(--text-muted)">The grade shown as your goal in the course panel "Needed" section.</p>
+                        <div class="flex flex-wrap gap-2">
+                            ${state.gradingScale.map(s => {
+                                const gc = getGradeInfo(s.min).class;
+                                const active = state.targetGrade === s.grade;
+                                return `<button onclick="setTargetGrade('${s.grade}')"
+                                    class="px-4 py-2 rounded-xl text-sm font-bold border-2 transition ${active ? gc + ' border-indigo-500 ring-2 ring-indigo-300' : 'border-transparent ' + gc}">
+                                    ${s.grade}
+                                </button>`;
+                            }).join('')}
+                        </div>
+                    </div>
+
+                    <!-- Grading Scale -->
+                    <div class="card rounded-2xl p-5">
+                        <h3 class="font-semibold mb-4">Grading Scale</h3>
+                        <div class="space-y-3" id="gradingScaleList">
+                            ${state.gradingScale.map((scale) => `
+                                <div class="flex flex-wrap items-center gap-2" data-grade-id="${scale.id}">
+                                    <input type="number" value="${scale.min}" 
+                                        class="input-field w-16 px-2 py-2 rounded-lg text-sm text-center"
+                                        min="0" max="100"
+                                        oninput="updateGradingScale('${scale.id}', 'min', this.value)">
+                                    <span style="color: var(--text-muted)" class="text-sm">% →</span>
+                                    <input type="text" value="${scale.grade}" 
+                                        class="input-field w-14 px-2 py-2 rounded-lg text-sm text-center"
+                                        oninput="updateGradingScale('${scale.id}', 'grade', this.value)">
+                                    <span style="color: var(--text-muted)" class="text-sm">GPA:</span>
+                                    <input type="number" value="${scale.gpa}" 
+                                        class="input-field w-16 px-2 py-2 rounded-lg text-sm text-center"
+                                        min="0" max="4" step="0.1"
+                                        oninput="updateGradingScale('${scale.id}', 'gpa', this.value)">
+                                    <button onclick="removeGradeLevel('${scale.id}')" class="p-2 text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg">
+                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                                    </button>
+                                </div>
+                            `).join('')}
+                        </div>
+                        <button onclick="addGradeLevel()" class="mt-3 px-4 py-2 text-sm text-indigo-500 hover:bg-indigo-50 dark:hover:bg-indigo-900/20 rounded-lg transition">
+                            + Add Grade Level
+                        </button>
+                    </div>
+                    
+                    <!-- Device Sync -->
+                    <div class="card rounded-2xl p-5">
+                        <h3 class="font-semibold mb-1">Device Sync</h3>
+                        <p class="text-sm mb-4" style="color: var(--text-muted)">Set a Connect Key to sync your data across devices. Any device using the same key stays in sync in real time.</p>
+
+                        ${state.syncId ? `
+                            <div class="flex items-center gap-3 p-3 rounded-xl mb-4" style="background: var(--bg-tertiary)">
+                                <div class="w-9 h-9 rounded-lg bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center text-white flex-shrink-0">🔑</div>
+                                <div class="flex-1 min-w-0">
+                                    <div class="text-xs mb-0.5" style="color: var(--text-muted)">Active Connect Key</div>
+                                    <div class="font-semibold truncate">${state.syncId}</div>
+                                </div>
+                                <span class="text-green-500 text-xs font-medium">● Live</span>
+                            </div>
+                        ` : ''}
+
+                        <div class="flex gap-2">
+                            <input type="text" id="connectKeyInput"
+                                placeholder="Enter a Connect Key  (e.g. john-2025)"
+                                value="${state.syncId || ''}"
+                                class="input-field flex-1 px-4 py-3 rounded-xl text-sm"
+                                onkeydown="if(event.key==='Enter') setConnectKey(this.value)">
+                            <button onclick="setConnectKey(document.getElementById('connectKeyInput').value)"
+                                class="px-5 py-3 bg-gradient-to-r from-indigo-500 to-purple-600 text-white rounded-xl text-sm font-medium hover:opacity-90 transition flex-shrink-0">
+                                ${state.syncId ? 'Update' : 'Connect'}
+                            </button>
+                        </div>
+
+                        ${state.syncId ? `
+                            <button onclick="disconnectSync()" class="mt-3 text-sm text-red-500 hover:underline">
+                                Disconnect
+                            </button>
+                        ` : ''}
+
+                        <p class="text-xs mt-4" style="color: var(--text-muted)">⚠️ Anyone with your key can access your data. Keep it private.</p>
+                    </div>
+                    
+                    <!-- Data Management -->
+                    <div class="card rounded-2xl p-5">
+                        <h3 class="font-semibold mb-4">Data Management</h3>
+                        
+                        <div class="flex flex-wrap gap-3">
+                            <button onclick="exportData()" class="px-4 py-2 bg-green-500 text-white rounded-lg text-sm font-medium hover:bg-green-600 transition">
+                                📤 Export Data
+                            </button>
+                            <label class="px-4 py-2 bg-blue-500 text-white rounded-lg text-sm font-medium hover:bg-blue-600 transition cursor-pointer">
+                                📥 Import Data
+                                <input type="file" accept=".json" onchange="importData(event)" class="hidden">
+                            </label>
+                            <button onclick="exportAllTemplate()" class="px-4 py-2 bg-indigo-500 text-white rounded-lg text-sm font-medium hover:bg-indigo-600 transition">
+                                📋 Export Template
+                            </button>
+                            <label class="px-4 py-2 bg-purple-500 text-white rounded-lg text-sm font-medium hover:bg-purple-600 transition cursor-pointer">
+                                📋 Import Template
+                                <input type="file" accept=".json" onchange="importTemplate(event)" class="hidden">
+                            </label>
+                            <button onclick="resetAllData()" class="px-4 py-2 bg-red-500 text-white rounded-lg text-sm font-medium hover:bg-red-600 transition">
+                                🗑️ Reset All
+                            </button>
+                        </div>
+                        <p class="text-xs mt-3" style="color: var(--text-muted)">Template exports keep semester & course structure but removes all marks — ideal for sharing with other students.</p>
+                    </div>
+                </div>
+            `;
+        }
+
+        function setTargetGrade(grade) {
+            state.targetGrade = grade;
+            saveLocalSettings();
+            renderPage();
+        }
+
+        function updateGradingScale(id, field, value) {
+            const scale = state.gradingScale.find(s => s.id === id);
+            if (!scale) return;
+            if (field === 'min' || field === 'gpa') {
+                scale[field] = parseFloat(value) || 0;
+            } else {
+                scale[field] = value;
+            }
+            // Sort only on save, never during typing — prevents index scrambling
+            debouncedSave();
+        }
+
+        function addGradeLevel() {
+            state.gradingScale.push({
+                id: 'gs_' + Math.random().toString(36).slice(2),
+                min: 0, grade: 'New', gpa: 0
+            });
+            syncToFirebase();
+            renderPage();
+        }
+
+        function removeGradeLevel(id) {
+            state.gradingScale = state.gradingScale.filter(s => s.id !== id);
+            syncToFirebase();
+            renderPage();
+        }
+
+        // ============ DATA MANAGEMENT ============
+        function exportData() {
+            const data = JSON.stringify(state, null, 2);
+            const blob = new Blob([data], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `gradeflow_backup_${new Date().toISOString().split('T')[0]}.json`;
+            a.click();
+            URL.revokeObjectURL(url);
+            toast('Data exported!', 'success');
+        }
+
+        // Strip marks from a semester object (deep clone)
+        function stripMarks(semester) {
+            return {
+                ...semester,
+                id: 'sem_' + Date.now() + '_' + Math.random().toString(36).slice(2),
+                courses: (semester.courses || []).map(course => ({
+                    ...course,
+                    id: 'course_' + Date.now() + '_' + Math.random().toString(36).slice(2),
+                    notes: '',
+                    components: (course.components || []).map(comp => ({
+                        ...comp,
+                        id: 'comp_' + Date.now() + '_' + Math.random().toString(36).slice(2),
+                        mark: null
+                    }))
+                }))
+            };
+        }
+
+        function exportSemesterTemplate(semId) {
+            const sem = state.semesters.find(s => s.id === semId);
+            if (!sem) return;
+            const template = {
+                type: 'gradeflow_template',
+                gradingScale: state.gradingScale,
+                semesters: [stripMarks(sem)]
+            };
+            const blob = new Blob([JSON.stringify(template, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `template_${sem.name.replace(/\s+/g, '_')}_${new Date().toISOString().split('T')[0]}.json`;
+            a.click();
+            URL.revokeObjectURL(url);
+            toast('Template exported!', 'success');
+        }
+
+        function exportAllTemplate() {
+            const template = {
+                type: 'gradeflow_template',
+                gradingScale: state.gradingScale,
+                semesters: state.semesters.map(stripMarks)
+            };
+            const blob = new Blob([JSON.stringify(template, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `gradeflow_template_${new Date().toISOString().split('T')[0]}.json`;
+            a.click();
+            URL.revokeObjectURL(url);
+            toast('Template exported!', 'success');
+        }
+
+        function importTemplate(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                try {
+                    const data = JSON.parse(e.target.result);
+                    const semesters = data.semesters || [];
+                    if (!semesters.length) { toast('No semesters found in template', 'error'); return; }
+                    state.semesters = [...state.semesters, ...semesters];
+                    // Import grading scale if present and user confirms
+                    if (data.gradingScale && data.gradingScale.length) {
+                        if (confirm('This template includes a grading scale. Replace your current grading scale with the template\'s?')) {
+                            state.gradingScale = data.gradingScale;
+                            ensureGradingScaleIds();
+                        }
+                    }
+                    syncToFirebase();
+                    renderPage();
+                    toast('Imported ' + semesters.length + ' semester(s) as template!', 'success');
+                } catch (err) {
+                    toast('Invalid template file', 'error');
+                }
+            };
+            reader.readAsText(file);
+            event.target.value = '';
+        }
+
+        function importData(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                try {
+                    const data = JSON.parse(e.target.result);
+                    state.semesters = data.semesters || [];
+                    state.gradingScale = data.gradingScale || state.gradingScale;
+                    syncToFirebase();
+                    renderPage();
+                    toast('Data imported!', 'success');
+                } catch (err) {
+                    toast('Invalid file format', 'error');
+                }
+            };
+            reader.readAsText(file);
+        }
+
+        function resetAllData() {
+            if (confirm('Are you sure? This will delete ALL your data!')) {
+                state.semesters = [];
+                syncToFirebase();
+                renderPage();
+                toast('All data reset', 'success');
+            }
+        }
+
+        // ============ FIREBASE ============
+        function initFirebase() {
+            try {
+                firebaseApp = firebase.initializeApp(FIREBASE_CONFIG);
+                db = firebase.database();
+                updateSyncStatus('idle');
+                if (state.syncId) listenToDatabase();
+            } catch (e) {
+                console.error('Firebase init error:', e);
+            }
+        }
+
+        function updateSyncStatus(status) {
+            const el = document.getElementById('userInfo');
+            if (!el) return;
+            if (!state.syncId) { el.textContent = 'No Key set'; return; }
+            if (status === 'connected')  el.innerHTML = `<span class="text-green-400">● Live</span> &nbsp;${state.syncId}`;
+            else if (status === 'error') el.innerHTML = `<span class="text-red-400">● Error</span> &nbsp;${state.syncId}`;
+            else                         el.innerHTML = `<span class="text-amber-400">● Connecting…</span>`;
+        }
+
+        function setConnectKey(key) {
+            const trimmed = key.trim();
+            if (!trimmed) { toast('Please enter a Connect Key', 'error'); return; }
+
+            // Detach old listener
+            if (db && state.syncId) {
+                db.ref('users/' + state.syncId).off();
+                db.ref('.info/connected').off();
+            }
+
+            state.syncId = trimmed;
+            saveLocalSettings();
+            updateSyncStatus('idle');
+            listenToDatabase();
+            // Push local data so the other device can get it
+            syncToFirebase();
+            toast('Key set! Connecting…', 'success');
+            renderPage();
+        }
+
+        function disconnectSync() {
+            if (db && state.syncId) {
+                db.ref('users/' + state.syncId).off();
+                db.ref('.info/connected').off();
+            }
+            state.syncId = null;
+            saveLocalSettings();
+            updateSyncStatus();
+            renderPage();
+            toast('Sync disconnected', 'success');
+        }
+
+        function listenToDatabase() {
+            if (!db || !state.syncId) return;
+            const ref = db.ref('users/' + state.syncId);
+
+            // Live connection status
+            db.ref('.info/connected').on('value', snap => {
+                updateSyncStatus(snap.val() ? 'connected' : 'idle');
+            });
+
+            ref.off();
+            ref.on('value', snapshot => {
+                const data = snapshot.val();
+                if (!data) return;
+
+                // Skip our own echo
+                if (data.writeId && data.writeId === lastWriteId) return;
+
+                // Queue if course panel is open
+                if (openCourseId) { pendingRemoteUpdate = data; return; }
+
+                applyRemoteData(data);
+            }, err => {
+                console.error('DB listen error:', err);
+                updateSyncStatus('error');
+            });
+        }
+
+        function applyRemoteData(data) {
+            if (!data) return;
+
+            const semestersChanged    = JSON.stringify(data.semesters    || []) !== JSON.stringify(state.semesters);
+            const gradingScaleChanged = JSON.stringify(data.gradingScale || []) !== JSON.stringify(state.gradingScale);
+
+            if (!semestersChanged && !gradingScaleChanged) return;
+
+            if (semestersChanged)    state.semesters    = data.semesters    || [];
+            if (gradingScaleChanged) state.gradingScale = data.gradingScale || state.gradingScale;
+
+            ensureGradingScaleIds();
+            renderPage();
+        }
+
+        function syncToFirebase() {
+            if (!db || !state.syncId) return;
+            // Sort grading scale by min descending at write time (safe — not during typing)
+            state.gradingScale.sort((a, b) => b.min - a.min);
+            lastWriteId = Math.random().toString(36).slice(2);
+            db.ref('users/' + state.syncId).set({
+                semesters:    state.semesters,
+                gradingScale: state.gradingScale,
+                writeId:      lastWriteId,
+                updatedAt:    Date.now()
+            }).catch(err => {
+                console.error('Sync error:', err);
+                updateSyncStatus('error');
+            });
+        }
+
+        // ============ TOAST ============
+        function toast(message, type = 'success') {
+            const container = document.getElementById('toastContainer');
+            const toast = document.createElement('div');
+            toast.className = `toast px-4 py-3 rounded-lg shadow-lg flex items-center gap-2 ${
+                type === 'success' ? 'bg-green-500' : 'bg-red-500'
+            } text-white`;
+            toast.innerHTML = `
+                ${type === 'success' ? '✓' : '✕'}
+                <span>${message}</span>
+            `;
+            container.appendChild(toast);
+            setTimeout(() => toast.remove(), 3000);
+        }
+
+        // ============ KEYBOARD SHORTCUTS ============
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                closePanel();
+            }
+        });
+
+        // Initialize
+        init();
+    </script>
+</body>
+</html>
